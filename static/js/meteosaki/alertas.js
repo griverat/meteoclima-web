@@ -1,5 +1,6 @@
 // static/js/meteosaki/alertas.js
 import { state, GOES_PATHS } from './config.js';
+import { descifrar } from './cripto.js';
 import { map, setRoadsVisible } from './mapa.js';
 import { setRiversVisible } from './goes_controller.js';
 
@@ -26,10 +27,7 @@ async function loadAlerts() {
 
     const key = state.keys?.alertas;
     if (key) {
-        const iv = new Uint8Array(buf, 0, 12);
-        const ciphertext = new Uint8Array(buf, 12);
-        const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-        alertsData = JSON.parse(new TextDecoder().decode(plain));
+        alertsData = JSON.parse(new TextDecoder().decode(await descifrar(buf, key)));
     } else {
         alertsData = JSON.parse(new TextDecoder().decode(buf));
     }

@@ -153,7 +153,7 @@ export class SatelliteRenderer {
       feather: gl.getUniformLocation(prog, "uFeather"),
     };
 
-    this._dataTex = gl.createTexture();
+    this._texturas = new Map(); // recorte -> textura ya subida a la GPU
     this._lutTextures = {};
     for (const [key, cfg] of Object.entries(CHANNELS_CFG)) {
       const tex = gl.createTexture();
@@ -213,13 +213,25 @@ export class SatelliteRenderer {
     const cfg = CHANNELS_CFG[varName];
 
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this._dataTex);
+    let tex = this._texturas.get(slice);
+    const nueva = !tex;
+    if (nueva) {
+      if (this._texturas.size >= 4) {
+        const [viejo, texVieja] = this._texturas.entries().next().value;
+        this._texturas.delete(viejo);
+        tex = texVieja;
+      } else {
+        tex = gl.createTexture();
+      }
+      this._texturas.set(slice, tex);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, slice.nx, slice.ny, 0, gl.RED, gl.FLOAT, slice.data);
+    if (nueva) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, slice.nx, slice.ny, 0, gl.RED, gl.FLOAT, slice.data);
 
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this._lutTextures[varName]);

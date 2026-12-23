@@ -43,12 +43,16 @@ export function applyLayerStyles() {
 }
 
 applyLayerStyles();
-map.fitBounds(limitesData);
+// Vista provisional: si la página abre sin tamaño (en segundo plano, o desde otra app en el iPhone),
+// ajustar a los límites daría un zoom inválido. El encuadre real se hace al conocer el tamaño.
+map.setView(limitesData.getCenter(), 3);
 
 // ==========================================
 // 2. ENCUADRE RESPONSIVO
 // ==========================================
+let vistaElegida = false;
 export function encuadrarModoCover() {
+    map.invalidateSize({ pan: false, debounceMoveend: true });
     const mapSize = map.getSize();
     if (mapSize.x === 0 || mapSize.y === 0) return;
 
@@ -59,14 +63,22 @@ export function encuadrarModoCover() {
     const scaleCover = Math.max(mapSize.x / boundsSize.x, mapSize.y / boundsSize.y);
     const minCoverZoom = Math.log(scaleCover) / Math.LN2;
 
-    map.setMinZoom(minCoverZoom);
-    if (map.getZoom() < minCoverZoom) {
-        map.setView(limitesData.getCenter(), minCoverZoom);
-    }
+    // Mientras nadie mueva el mapa se muestra todo el dominio; después solo se corrige si queda más alejado de lo permitido
+    const alejado = !(map.getZoom() >= minCoverZoom);
+    map.options.minZoom = minCoverZoom;
+    if (alejado || !vistaElegida) map.setView(limitesData.getCenter(), minCoverZoom, { animate: false });
+    map.fire('zoomlevelschange'); // Actualiza los botones + y −
 }
 
-map.whenReady(() => encuadrarModoCover());
-window.addEventListener('resize', () => setTimeout(encuadrarModoCover, 100));
+for (const ev of ['pointerdown', 'wheel', 'keydown']) {
+    map.getContainer().addEventListener(ev, () => { vistaElegida = true; }, { capture: true, passive: true, once: true });
+}
+
+// Se observa el contenedor y no la ventana: Safari puede cambiar su tamaño sin emitir 'resize'
+encuadrarModoCover();
+new ResizeObserver(() => encuadrarModoCover()).observe(map.getContainer());
+window.addEventListener('pageshow', encuadrarModoCover);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) encuadrarModoCover(); });
 
 // ==========================================
 // 3. MAPAS BASE, FRONTERAS Y ETIQUETAS INDEPENDIENTES
@@ -80,6 +92,8 @@ export function initBordersLayer() {
         .then((geojson) => {
             bordersLayer = L.geoJSON(geojson, {
                 pane: 'bordersPane',
+                renderer: L.canvas({ pane: 'bordersPane', padding: 0.1 }),
+                interactive: false,
                 style: { color: '#ffffff', weight: 0.9, opacity: 1.0, fill: false },
             });
             if (state.showBorders) bordersLayer.addTo(map);

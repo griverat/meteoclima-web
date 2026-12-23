@@ -22,6 +22,8 @@ precision highp float;
 precision highp sampler2D;
 
 uniform sampler2D uDataTex;
+uniform sampler2D uPrevTex;
+uniform float uMezcla;  // 0 = paso anterior, 1 = paso actual
 uniform sampler2D uLutTex;
 uniform vec2 uDataSize;
 uniform vec4 uViewBox;  // (lonMin, lonMax, mercMin, mercMax)
@@ -48,10 +50,29 @@ float cubic(float p0, float p1, float p2, float p3, float t) {
   return ((a * t + b) * t + c) * t + p1;
 }
 
-float sampleData(int x, int y) {
+float sampleData(sampler2D tex, int x, int y) {
   int cx = clamp(x, 0, int(uDataSize.x) - 1);
   int cy = clamp(y, 0, int(uDataSize.y) - 1);
-  return texelFetch(uDataTex, ivec2(cx, cy), 0).r;
+  return texelFetch(tex, ivec2(cx, cy), 0).r;
+}
+
+float bicubic(sampler2D tex, float fx, float fy) {
+  int ix = int(floor(fx));
+  int iy = int(floor(fy));
+  float tx = fx - float(ix);
+  float ty = fy - float(iy);
+
+  float rows[4];
+  for (int j = -1; j <= 2; j++) {
+    rows[j + 1] = cubic(
+      sampleData(tex, ix - 1, iy + j),
+      sampleData(tex, ix,     iy + j),
+      sampleData(tex, ix + 1, iy + j),
+      sampleData(tex, ix + 2, iy + j),
+      tx
+    );
+  }
+  return cubic(rows[0], rows[1], rows[2], rows[3], ty);
 }
 
 void main() {
@@ -66,23 +87,12 @@ void main() {
   float fx = ((lon - uDataBox.x) / (uDataBox.y - uDataBox.x)) * (uDataSize.x - 1.0);
   float fy = ((lat - uDataBox.z) / (uDataBox.w - uDataBox.z)) * (uDataSize.y - 1.0);
 
-  int ix = int(floor(fx));
-  int iy = int(floor(fy));
-  float tx = fx - float(ix);
-  float ty = fy - float(iy);
-
-  float rows[4];
-  for (int j = -1; j <= 2; j++) {
-    rows[j + 1] = cubic(
-      sampleData(ix - 1, iy + j),
-      sampleData(ix,     iy + j),
-      sampleData(ix + 1, iy + j),
-      sampleData(ix + 2, iy + j),
-      tx
-    );
-  }
-  float val = cubic(rows[0], rows[1], rows[2], rows[3], ty);
+  float val = bicubic(uDataTex, fx, fy);
   if (isInvalid(val)) discard;
+  if (uMezcla < 1.0) {
+    float prev = bicubic(uPrevTex, fx, fy);
+    if (!isInvalid(prev)) val = mix(prev, val, uMezcla);
+  }
 
   float norm = clamp((val - uValRange.x) / (uValRange.y - uValRange.x), 0.0, 1.0);
   fragColor = texture(uLutTex, vec2(norm, 0.5));
@@ -196,6 +206,8 @@ export class ForecastRenderer {
 
         this._u = {
             dataTex: gl.getUniformLocation(prog, 'uDataTex'),
+            prevTex: gl.getUniformLocation(prog, 'uPrevTex'),
+            mezcla: gl.getUniformLocation(prog, 'uMezcla'),
             lutTex: gl.getUniformLocation(prog, 'uLutTex'),
             dataSize: gl.getUniformLocation(prog, 'uDataSize'),
             viewBox: gl.getUniformLocation(prog, 'uViewBox'),
@@ -204,6 +216,8 @@ export class ForecastRenderer {
         };
 
         this._dataTex = gl.createTexture();
+        this._prevTex = gl.createTexture();
+        this._mezcla = 1;
         this._lutTex = gl.createTexture();
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -218,10 +232,25 @@ export class ForecastRenderer {
         }
     }
 
-    setData(dataArray, lut, min, max) {
+    // duracion > 0 funde en la GPU desde el paso anterior; onFrame redibuja en cada cuadro
+    setData(dataArray, lut, min, max, duracion = 0, onFrame = null) {
+        const anterior = this._lastDraw;
+        cancelAnimationFrame(this._raf);
+        this._mezcla = 1;
         this._lastDraw = { dataArray, lut, min, max };
         if (this.gl) {
             const gl = this.gl;
+            if (duracion > 0 && onFrame && anterior && anterior.dataArray !== dataArray) {
+                [this._dataTex, this._prevTex] = [this._prevTex, this._dataTex];
+                this._mezcla = 0;
+                const inicio = performance.now();
+                const paso = () => {
+                    this._mezcla = Math.min(1, (performance.now() - inicio) / duracion);
+                    onFrame();
+                    if (this._mezcla < 1) this._raf = requestAnimationFrame(paso);
+                };
+                this._raf = requestAnimationFrame(paso);
+            }
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this._dataTex);
             gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -257,6 +286,10 @@ export class ForecastRenderer {
             gl.clear(gl.COLOR_BUFFER_BIT);
             gl.uniform1i(this._u.dataTex, 0);
             gl.uniform1i(this._u.lutTex, 1);
+            gl.uniform1i(this._u.prevTex, 2);
+            gl.uniform1f(this._u.mezcla, this._mezcla);
+            gl.activeTexture(gl.TEXTURE2);
+            gl.bindTexture(gl.TEXTURE_2D, this._mezcla < 1 ? this._prevTex : this._dataTex);
             gl.uniform2f(this._u.dataSize, width, height);
             gl.uniform4f(this._u.viewBox, viewBox[0], viewBox[1], viewBox[2], viewBox[3]);
             gl.uniform4f(this._u.dataBox, lonInicio, lonFin, latInicio, latFin);
@@ -308,13 +341,15 @@ export function createHeatCanvasLayer(renderer) {
             this._canvas.className = 'leaflet-layer leaflet-zoom-animated';
             this._canvas.style.pointerEvents = 'none';
             map.getPane('heatPane').appendChild(this._canvas);
-            map.on('move zoom viewreset resize', this._redraw, this);
+            map.on('move zoom viewreset resize', this._programar, this);
             map.on('zoomanim', this._animateZoom, this);
             this._redraw();
         },
         onRemove(map) {
             L.DomUtil.remove(this._canvas);
-            map.off('move zoom viewreset resize', this._redraw, this);
+            cancelAnimationFrame(this._raf);
+            this._raf = null;
+            map.off('move zoom viewreset resize', this._programar, this);
             map.off('zoomanim', this._animateZoom, this);
         },
         setOpacity(val) {
@@ -324,6 +359,10 @@ export function createHeatCanvasLayer(renderer) {
             const scale = this._map.getZoomScale(e.zoom);
             const offset = this._map._latLngBoundsToNewLayerBounds(this._map.getBounds(), e.zoom, e.center).min;
             L.DomUtil.setTransform(this._canvas, offset, scale);
+        },
+        // Leaflet emite varios eventos por cuadro: se dibuja una sola vez
+        _programar() {
+            this._raf ??= requestAnimationFrame(() => { this._raf = null; this._redraw(); });
         },
         _redraw() {
             const size = this._map.getSize();

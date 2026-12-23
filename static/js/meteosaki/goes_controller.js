@@ -1,11 +1,12 @@
 // static/js/meteosaki/goes_controller.js
 import { state, GOES_PATHS, GOES_SETTINGS, GOES_CHANNELS_CFG } from './config.js';
 import { map, getRoadPopupHtml, hasRoadNear } from './mapa.js';
-import { openZarrMeta, loadGlmJson, getViewportSlice, prefetchFrames } from './goes_datos.js';
+import { openZarrMeta, loadGlmJson, getViewportSlice, recorteEnMemoria, prefetchFrames } from './goes_datos.js';
 import { SatelliteRenderer } from './goes_render.js';
 import { createRiversLayer, loadRiversGeoJson, getAcColor } from './rios.js';
 
 let goesRenderer = null;
+let lightningLayer = null;
 let saZarr = null;
 let peruZarr = null;
 let glmData = {};
@@ -13,7 +14,6 @@ let lastSaSlice = null;
 let lastPeruSlice = null;
 let goesRenderToken = 0;
 let isGoesInitialized = false;
-let isRiversInitialized = false;
 
 let riversLayer = null;
 let basinsLayer = null;
@@ -62,7 +62,7 @@ function createLightningLayer() {
             m.getPane("glmPane").appendChild(this._canvas);
             m.on("move zoom viewreset resize", this._reset, this);
             this._reset();
-            this._animate();
+            this.iniciar();
         },
         onRemove(m) {
             cancelAnimationFrame(this._raf);
@@ -76,9 +76,14 @@ function createLightningLayer() {
             this._canvas.width = size.x;
             this._canvas.height = size.y;
         },
+        iniciar() {
+            this._raf ??= requestAnimationFrame(() => this._animate());
+        },
         _animate() {
+            this._raf = null;
             const ctx = this._canvas.getContext("2d");
             ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+            if (state.goesVar === 'none' || !state.showGLM) return; // iniciar() lo reanuda
 
             if (state.goesVar !== 'none' && state.showGLM && state.activeFlashes.length > 0) {
                 const now = performance.now() / 1000;
@@ -116,7 +121,7 @@ function createLightningLayer() {
                 }
                 ctx.globalCompositeOperation = "source-over";
             }
-            this._raf = requestAnimationFrame(() => this._animate());
+            this.iniciar();
         },
     });
     return new LightningLayer();
@@ -216,7 +221,7 @@ export async function initGoesSystem() {
     try {
         goesRenderer = new SatelliteRenderer();
         createGoesSatelliteLayer(goesRenderer).addTo(map);
-        createLightningLayer().addTo(map);
+        lightningLayer = createLightningLayer().addTo(map);
 
         saZarr = await openZarrMeta(GOES_PATHS.ZARR_SA, "sa8km");
         state.goesTimeKeys = saZarr.timeKeys;
@@ -229,7 +234,10 @@ export async function initGoesSystem() {
 
         glmData = await loadGlmJson(GOES_PATHS.GLM_JSON);
 
-        map.on("move zoom", redrawGoesFromMemory);
+        let pendiente = null;
+        map.on("move zoom", () => {
+            pendiente ??= requestAnimationFrame(() => { pendiente = null; redrawGoesFromMemory(); });
+        });
         map.on("moveend zoomend", () => {
             if (state.goesVar !== 'none' && state.syncedFrames.length > 0) {
                 const slider = document.getElementById('time-slider');
@@ -247,7 +255,66 @@ export async function initGoesSystem() {
     }
 }
 
-export async function renderGoesFrame(syncedIdx) {
+// Recortes que necesita un cuadro en la vista actual: Sudamérica (8 km) y/o Perú (2 km)
+function recortesDelCuadro(frame) {
+    const viewBounds = map.getBounds();
+    const peruIdx = peruZarr ? peruZarr.timeIndexMap.get(frame.tKey) : undefined;
+    const showPeru = Boolean(peruZarr) && peruIdx !== undefined && map.getZoom() >= GOES_SETTINGS.PERU_ZOOM_THRESHOLD && viewBounds.intersects(peruZarr.bounds);
+    const omitSa = showPeru && peruZarr.bounds.contains(viewBounds);
+    return { viewBounds, peruIdx, showPeru, omitSa };
+}
+
+export function cuadroGoesEnMemoria(syncedIdx) {
+    const frame = state.syncedFrames[syncedIdx];
+    if (!saZarr || !frame) return false;
+    const { viewBounds, peruIdx, showPeru, omitSa } = recortesDelCuadro(frame);
+    return (omitSa || recorteEnMemoria(saZarr, state.goesVar, frame.goesIdx, viewBounds))
+        && (!showPeru || recorteEnMemoria(peruZarr, state.goesVar, peruIdx, viewBounds));
+}
+
+function descargarCuadroGoes(syncedIdx) {
+    const frame = state.syncedFrames[syncedIdx];
+    if (!saZarr || !frame) return Promise.resolve();
+    const { viewBounds, peruIdx, showPeru, omitSa } = recortesDelCuadro(frame);
+    return Promise.all([
+        omitSa ? null : getViewportSlice(saZarr, state.goesVar, frame.goesIdx, viewBounds),
+        showPeru ? getViewportSlice(peruZarr, state.goesVar, peruIdx, viewBounds) : null,
+    ]);
+}
+
+/**
+ * Descarga la animación completa de lo grueso a lo fino: primero 1 de cada 4 cuadros, luego
+ * 1 de cada 2 y al final el resto. Así hay movimiento pronto y se va suavizando.
+ */
+export async function precargarAnimacionGoes(sigueActiva) {
+    const total = state.syncedFrames.length;
+    const orden = new Set();
+    for (const salto of [4, 2, 1]) {
+        for (let i = 0; i < total; i += salto) orden.add(i);
+    }
+    const cola = [...orden];
+    const trabajador = async () => {
+        while (cola.length > 0 && sigueActiva()) {
+            await descargarCuadroGoes(cola.shift()).catch(() => {});
+        }
+    };
+    await Promise.all([trabajador(), trabajador()]);
+}
+
+// Hora real (ms) de un paso del modelo, y cuadro del satélite más cercano a una hora
+export function horaDelModelo(modelIdx) {
+    return parseModelBaseMs(state.fechaActual) + modelIdx * 3 * 3600 * 1000;
+}
+
+export function cuadroMasCercano(ms) {
+    let mejor = 0;
+    state.syncedFrames.forEach((f, i) => {
+        if (Math.abs(f.tMs - ms) < Math.abs(state.syncedFrames[mejor].tMs - ms)) mejor = i;
+    });
+    return mejor;
+}
+
+export async function renderGoesFrame(syncedIdx, precargar = true) {
     if (state.goesVar === 'none') {
         clearGoesCanvas();
         return;
@@ -259,12 +326,7 @@ export async function renderGoesFrame(syncedIdx) {
     if (!frame) return;
 
     const myToken = ++goesRenderToken;
-    const viewBounds = map.getBounds();
-    const zoom = map.getZoom();
-
-    const peruIdx = peruZarr ? peruZarr.timeIndexMap.get(frame.tKey) : undefined;
-    const showPeru = peruZarr && peruIdx !== undefined && zoom >= GOES_SETTINGS.PERU_ZOOM_THRESHOLD && viewBounds.intersects(peruZarr.bounds);
-    const omitSa = showPeru && peruZarr.bounds.contains(viewBounds);
+    const { viewBounds, peruIdx, showPeru, omitSa } = recortesDelCuadro(frame);
 
     const [saSlice, peruSlice] = await Promise.all([
         omitSa ? Promise.resolve(null) : getViewportSlice(saZarr, state.goesVar, frame.goesIdx, viewBounds),
@@ -279,7 +341,11 @@ export async function renderGoesFrame(syncedIdx) {
 
     state.activeFlashes = buildFlashes(glmData[frame.tKey] || []);
 
-    prefetchFrames(saZarr, peruZarr, state.goesVar, frame.goesIdx, saZarr.timeKeys, viewBounds, zoom);
+    if (precargar) prefetchFrames(saZarr, peruZarr, state.goesVar, frame.goesIdx, saZarr.timeKeys, viewBounds, map.getZoom());
+}
+
+export function animarRayos() {
+    lightningLayer?.iniciar();
 }
 
 export function clearGoesCanvas() {
@@ -373,7 +439,19 @@ map.on('zoomend', () => {
     if (map.getZoom() <= MIN_POPUP_ZOOM) map.closePopup();
 });
 
+let cursorPendiente = null;
 map.on('mousemove', (e) => {
+    // Buscar vías y cuencas bajo el cursor es costoso: como máximo 10 veces por segundo
+    if (!state.showRivers && !state.showRoads) {
+        if (!state.isSelectingCrossSection) map.getContainer().style.cursor = '';
+        return;
+    }
+    const programado = cursorPendiente !== null;
+    cursorPendiente = e;
+    if (!programado) setTimeout(() => { const ev = cursorPendiente; cursorPendiente = null; actualizarCursor(ev); }, 100);
+});
+
+function actualizarCursor(e) {
     if (state.isSelectingCrossSection) return;
     const container = map.getContainer();
 
@@ -386,31 +464,32 @@ map.on('mousemove', (e) => {
     const overBasin = !overRoad && state.showRivers && basinsFeatures.some((f) => pointInGeometry(e.latlng.lng, e.latlng.lat, f.geometry));
 
     container.style.cursor = (overRoad || overBasin) ? 'pointer' : '';
-});
+}
 
-export async function initRiversSystem() {
-    if (isRiversInitialized) return;
-    state.riversData = await loadRiversGeoJson(GOES_PATHS.RIOS_GEOJSON);
-    riversLayer = createRiversLayer(() => state).addTo(map);
+let riosCargando = null;
+export function initRiversSystem() {
+    riosCargando ??= (async () => {
+        // Las cuencas solo se usan al tocar el mapa: no retrasan el dibujo de los ríos
+        fetch(GOES_PATHS.CUENCAS_GEOJSON, { cache: 'no-cache' })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((geojson) => { basinsFeatures = geojson?.features || []; })
+            .catch((e) => console.warn("No se pudo cargar cuencas:", e));
 
-    try {
-        const res = await fetch(`${GOES_PATHS.CUENCAS_GEOJSON}?t=${Date.now()}`);
-        if (res.ok) {
-            const geojson = await res.json();
-            basinsFeatures = geojson.features || [];
-        }
-    } catch (e) {
-        console.warn("No se pudo cargar cuencas:", e);
-    }
-    isRiversInitialized = true;
+        const rios = await loadRiversGeoJson(GOES_PATHS.RIOS_GEOJSON);
+        if (rios.length === 0) { riosCargando = null; return; } // Se reintenta al volver a encender
+        state.riversData = rios;
+        riversLayer = createRiversLayer(() => state).addTo(map);
+    })();
+    return riosCargando;
 }
 
 export async function setRiversVisible(show) {
     state.showRivers = show;
-    if (show && !isRiversInitialized) {
-        await initRiversSystem();
+    if (show) await initRiversSystem();
+    if (riversLayer) {
+        riversLayer._rebuildPaths();
+        riversLayer.iniciar();
     }
-    if (riversLayer) riversLayer._rebuildPaths();
     if (!show) map.closePopup();
 }
 

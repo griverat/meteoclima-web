@@ -16,7 +16,7 @@ export function getAcColor(ac) {
  */
 export async function loadRiversGeoJson(url) {
   try {
-    const res = await fetch(`${url}?t=${Date.now()}`);
+    const res = await fetch(url, { cache: 'no-cache' }) /* solo se descarga si cambió */;
     if (!res.ok) return [];
     const geojson = await res.json();
 
@@ -29,7 +29,12 @@ export async function loadRiversGeoJson(url) {
       let minLon = Infinity, maxLon = -Infinity;
       let minLat = Infinity, maxLat = -Infinity;
 
-      for (const [lon, lat] of coords) {
+      // Mercator a zoom 0: dibujar pasa a ser una suma y un producto por punto
+      const mx = new Float64Array(coords.length), my = new Float64Array(coords.length);
+      for (let i = 0; i < coords.length; i++) {
+        const [lon, lat] = coords[i];
+        mx[i] = (lon + 180) / 360 * 256;
+        my[i] = 128 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * 128 / Math.PI;
         if (lon < minLon) minLon = lon;
         if (lon > maxLon) maxLon = lon;
         if (lat < minLat) minLat = lat;
@@ -40,7 +45,8 @@ export async function loadRiversGeoJson(url) {
       const order = Number(feat.properties?.order_ ?? 1);
 
       segments.push({
-        coords,
+        mx,
+        my,
         ac,
         order,
         color: getAcColor(ac),
@@ -76,17 +82,19 @@ export function createRiversLayer(getState) {
       map.getPane("riversPane").appendChild(this._canvas);
 
       this._buckets = [];
-      map.on("move zoom viewreset resize", this._rebuildPaths, this);
+      map.on("move zoom viewreset resize", this._programar, this);
       map.on("zoomanim", this._animateZoom, this);
 
       this._rebuildPaths();
-      this._animate();
+      this.iniciar();
     },
 
     onRemove(map) {
       cancelAnimationFrame(this._raf);
+      cancelAnimationFrame(this._rafRutas);
+      this._raf = this._rafRutas = null;
       L.DomUtil.remove(this._canvas);
-      map.off("move zoom viewreset resize", this._rebuildPaths, this);
+      map.off("move zoom viewreset resize", this._programar, this);
       map.off("zoomanim", this._animateZoom, this);
     },
 
@@ -125,6 +133,8 @@ export function createRiversLayer(getState) {
       const vWest = b.getWest(), vEast = b.getEast();
 
       const bucketMap = new Map();
+      const escala = Math.pow(2, zoom);
+      const origen = this._map.getPixelBounds().min;
 
       for (const seg of riversData) {
         if (seg.order < minOrder) continue;
@@ -147,22 +157,28 @@ export function createRiversLayer(getState) {
         }
 
         const p = bucket.path;
-        for (let i = 0; i < seg.coords.length; i++) {
-          const [lon, lat] = seg.coords[i];
-          const pt = this._map.latLngToContainerPoint([lat, lon]);
-          if (i === 0) p.moveTo(pt.x, pt.y);
-          else p.lineTo(pt.x, pt.y);
-        }
+        p.moveTo(seg.mx[0] * escala - origen.x, seg.my[0] * escala - origen.y);
+        for (let i = 1; i < seg.mx.length; i++) p.lineTo(seg.mx[i] * escala - origen.x, seg.my[i] * escala - origen.y);
       }
 
       this._buckets = Array.from(bucketMap.values());
     },
 
+    _programar() {
+      this._rafRutas ??= requestAnimationFrame(() => { this._rafRutas = null; this._rebuildPaths(); });
+    },
+
+    iniciar() {
+      this._raf ??= requestAnimationFrame(() => this._animate());
+    },
+
     _animate() {
+      this._raf = null;
       const ctx = this._canvas.getContext("2d");
       ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
 
       const { showRivers } = getState();
+      if (!showRivers) return; // iniciar() lo reanuda
       if (showRivers && this._buckets.length > 0) {
         const now = performance.now() / 1000;
         const dashOffset = -(now * 26); // Velocidad de flujo aguas abajo (px/s)
@@ -193,7 +209,7 @@ export function createRiversLayer(getState) {
         ctx.globalAlpha = 1.0;
       }
 
-      this._raf = requestAnimationFrame(() => this._animate());
+      this.iniciar();
     },
   });
 

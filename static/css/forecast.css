@@ -9,7 +9,15 @@ body, html {
 #map {
     width: 100%;
     height: 100vh;
+    height: 100dvh; /* Descuenta la barra del navegador en móviles */
     background: #1a1a1a;
+}
+
+/* En pantallas angostas la fecha ocupa la primera fila: el zoom baja a la segunda */
+@media (max-width: 767px) {
+    .leaflet-top .leaflet-control-zoom {
+        margin-top: 56px;
+    }
 }
 
 #controls {
@@ -57,4 +65,17 @@ body, html {
 .leaflet-control-zoom {
     border: 1px solid #334155 !important; /* slate-700 */
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Selectores del corte vertical: mismo aspecto en todos los navegadores */
+#corte-tipo,
+#corte-viento {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23cbd5e1' stroke-width='1.6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 10px;
+    padding-right: 26px;
+}
+#corte-ajustes.abierto {
+    display: flex;
 }

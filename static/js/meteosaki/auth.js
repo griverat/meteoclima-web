@@ -11,6 +11,7 @@ import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-
 import { state, auth, db, provider } from "./config.js";
 import { cargarMapaBase } from "./mapa.js";
 import { actualizarMapa } from "./datos.js";
+import { importAesKey } from "./cripto.js";
 import { actualizarTextosFecha } from "./interfaz.js";
 
 const btnLogin = document.getElementById('btn-login');
@@ -53,14 +54,6 @@ async function obtenerDatosUsuarioPermitido(email) {
         snap = await getDoc(doc(db, "allowed_users", email.toLowerCase()));
     }
     return snap.exists() ? snap.data() : null;
-}
-
-async function importAesKey(b64) {
-    if (!b64) return null;
-    const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-    return crypto.subtle.importKey(
-        "raw", raw, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
-    );
 }
 
 export function initAuth() {

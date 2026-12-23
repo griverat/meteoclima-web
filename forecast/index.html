@@ -5,28 +5,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Meteoclima Forecast | Visor Interactivo</title>
     <link rel="icon" type="image/svg+xml" href="../static/img/favicon.svg">
-    <!-- Tailwind para la interfaz -->
-    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+    <link rel="preconnect" href="https://server.arcgisonline.com">
 
     <!-- Leaflet para el mapa base -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-    <!-- jQuery (Requerido por leaflet-velocity para evitar error de $ not defined) -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
-    <!-- Leaflet Velocity para Animación de Viento -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-velocity@1.2.3/dist/leaflet-velocity.min.css" />
-    <script src="https://cdn.jsdelivr.net/npm/leaflet-velocity@1.2.3/dist/leaflet-velocity.min.js"></script>
-
-    <!-- Plotly para Gráficos de Corte Transversal -->
-    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <!-- Estilos Propios -->
     <link rel="stylesheet" href="../static/css/forecast.css">
-    <!-- SDK Firebase v10+ (App y Realtime Database) -->
-    <script type="module" src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
-    <script type="module" src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js"></script>
+    <!-- Tailwind ya compilado. Si usas una clase nueva aquí o en static/js/meteosaki, regenera el archivo desde la raíz:
+         npx tailwindcss@3.4.17 -o static/css/forecast-tailwind.css -m --content "forecast/index.html,static/js/meteosaki/*.js" -->
+    <link rel="stylesheet" href="../static/css/forecast-tailwind.css">
+
+    <!-- Módulos en paralelo, en vez de descubrirlos uno por uno -->
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/main.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/auth.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/interfaz.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/config.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/firebase.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/cripto.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/datos.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/mapa.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/renderizador.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/viento.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/goes_controller.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/goes_datos.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/goes_render.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/rios.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/alertas.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/corte.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/teselas.js">
 </head>
 <body>
 
@@ -76,16 +90,16 @@
 
     <!-- Título Superior Centro (Fecha UTC) -->
     <div id="top-date-title" class="fixed top-0 left-0 w-full text-center pointer-events-none z-[1000] mt-3 transition-opacity duration-300">
-        <span id="top-date-text" class="bg-slate-900/80 text-white px-5 py-1.5 rounded-full font-mono text-sm shadow-md font-bold border border-slate-700">
+        <span id="top-date-text" class="bg-slate-900/80 text-white px-3 md:px-5 py-1.5 rounded-full font-mono text-xs md:text-sm shadow-md font-bold border border-slate-700">
             Cargando fecha local...
         </span>
     </div>
 
     <!-- Contenedor Derecho (Perfil + Cronograma) -->
-    <div id="right-panel" class="fixed top-6 right-4 z-[1000] flex flex-col gap-3 items-end transition-opacity duration-300 opacity-0 pointer-events-none">
+    <div id="right-panel" class="fixed top-14 md:top-6 right-3 md:right-4 z-[1000] flex flex-col gap-3 items-end transition-opacity duration-300 opacity-0 pointer-events-none">
 
       <!-- Perfil con Sistema de Niveles (Modo Oscuro) -->
-      <div id="user-profile" class="hidden bg-slate-800/95 backdrop-blur pl-2 pr-3 py-1.5 rounded-full shadow-lg flex items-center gap-2 border border-slate-600">
+      <div id="user-profile" class="hidden bg-slate-800/95 pl-2 pr-3 py-1.5 rounded-full shadow-lg flex items-center gap-2 border border-slate-600">
           <!-- Icono de Nivel Dinámico -->
           <div id="profile-level-icon" class="bg-slate-700 rounded-full w-8 h-8 flex items-center justify-center text-lg shadow-inner cursor-help border border-slate-500" title="Nivel Principiante">
               🐣
@@ -167,57 +181,57 @@
         </div>
     </div>
 
-    <!-- Modal para el Gráfico de Corte Transversal -->
-    <div id="modal-corte" class="hidden fixed inset-0 bg-black/75 z-[10000] flex items-center justify-center p-4 backdrop-blur-sm transition-opacity">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[80vh] flex flex-col overflow-hidden">
-          <!-- Encabezado con Título + Fecha -->
-          <div class="bg-purple-900 text-white px-6 py-3 flex justify-between items-center shadow-md z-10">
-              <div class="flex items-center gap-4 flex-wrap">
-                  <h2 class="text-xl font-bold flex items-center gap-2">📐 Perfil de Corte Transversal</h2>
-                  <div class="flex items-center gap-2 bg-purple-950/70 px-3 py-1 rounded-full border border-purple-700 font-mono text-xs">
-                      <span id="corte-time-display-date" class="font-bold text-purple-100">Cargando...</span>
-                      <span id="corte-time-display-offset" class="font-bold text-purple-300">+0h</span>
-                  </div>
-              </div>
-              <button onclick="cerrarCorte()" class="text-white hover:text-red-400 font-bold text-3xl transition-colors">&times;</button>
-          </div>
-          <!-- Barra Info y Controles Locales (Editables) -->
-          <div class="bg-purple-50 px-3 py-2 border-b border-purple-200 text-sm text-purple-900 flex flex-wrap justify-between items-center gap-2 z-10 shadow-sm">
-              <!-- Coordenadas Editables -->
-              <div class="flex items-center gap-1 font-mono text-xs flex-wrap">
-                  <span class="font-bold text-purple-700 bg-purple-200 px-1.5 py-0.5 rounded">A</span>
-                  Lat:<input type="number" id="input-lat-a" step="0.1" class="w-14 px-1 py-0.5 border border-purple-300 rounded text-center outline-none focus:ring-1 focus:ring-purple-500 bg-white">
-                  Lon:<input type="number" id="input-lon-a" step="0.1" class="w-14 px-1 py-0.5 border border-purple-300 rounded text-center outline-none focus:ring-1 focus:ring-purple-500 bg-white mr-1">
+    <!-- Indicación mientras se traza el corte en el mapa -->
+    <div id="corte-guia" class="hidden fixed top-28 md:top-6 left-1/2 -translate-x-1/2 z-[1100] pointer-events-none bg-purple-700/95 text-white text-sm font-bold text-center px-4 py-2 rounded-full shadow-lg"></div>
 
-                  <span class="font-bold text-purple-700 bg-purple-200 px-1.5 py-0.5 rounded">B</span>
-                  Lat:<input type="number" id="input-lat-b" step="0.1" class="w-14 px-1 py-0.5 border border-purple-300 rounded text-center outline-none focus:ring-1 focus:ring-purple-500 bg-white">
-                  Lon:<input type="number" id="input-lon-b" step="0.1" class="w-14 px-1 py-0.5 border border-purple-300 rounded text-center outline-none focus:ring-1 focus:ring-purple-500 bg-white">
-
-                  <button id="btn-update-coords" class="ml-1 px-2.5 py-1 bg-purple-600 text-white rounded hover:bg-purple-700 font-bold shadow-sm transition active:scale-95">Graficar</button>
-              </div>
-
-              <!-- Controles de Tiempo, Velocidad y Opacidad HR -->
-              <div class="flex items-center gap-1.5 flex-wrap bg-white px-2 py-1 border border-purple-200 rounded shadow-sm">
-                  <span class="font-bold text-[10px] uppercase tracking-wider text-purple-700">Tiempo:</span>
-                  <button id="btn-corte-time-prev" class="px-1.5 py-0.5 bg-purple-100 hover:bg-purple-200 text-purple-800 rounded font-bold text-sm leading-none transition active:scale-95" title="Frame anterior">&lsaquo;</button>
-                  <input type="range" id="corte-time-slider" min="0" max="40" value="0" class="w-20 cursor-pointer accent-purple-600">
-                  <button id="btn-corte-time-next" class="px-1.5 py-0.5 bg-purple-100 hover:bg-purple-200 text-purple-800 rounded font-bold text-sm leading-none transition active:scale-95" title="Frame siguiente">&rsaquo;</button>
-
-                  <div class="h-4 w-px bg-purple-200 mx-0.5"></div>
-
-                  <span class="font-bold text-[10px] uppercase tracking-wider text-purple-700" title="Velocidad de animación del viento">🌬️ Vel:</span>
-                  <input type="range" id="corte-wind-speed" min="0.2" max="3.0" step="0.1" value="1.0" class="w-14 cursor-pointer accent-purple-600">
-                  <span id="corte-wind-speed-label" class="font-mono font-bold text-[10px] text-purple-800 w-6 text-right">1.0x</span>
-
-                  <div class="h-4 w-px bg-purple-200 mx-0.5"></div>
-
-                  <span class="font-bold text-[10px] uppercase tracking-wider text-purple-700" title="Transparencia de Humedad Relativa">💧 HR:</span>
-                  <input type="range" id="corte-hr-opacity" min="0" max="1" step="0.05" value="1.0" class="w-14 cursor-pointer accent-purple-600">
-                  <span id="corte-hr-opacity-label" class="font-mono font-bold text-[10px] text-purple-800 w-7 text-right">100%</span>
-              </div>
-          </div>
-            <div id="corte-grafico-container" class="flex-1 bg-gray-50 flex items-center justify-center relative">
-                <!-- Se inyectará el spinner y el gráfico aquí -->
+    <!-- Corte vertical -->
+    <div id="modal-corte" class="hidden fixed inset-0 bg-black/75 z-[10000] flex items-center justify-center md:p-4">
+        <div style="color-scheme:dark" class="bg-slate-900 text-slate-200 w-full h-full md:max-w-6xl md:h-[88vh] md:rounded-xl md:border md:border-slate-700 shadow-2xl flex flex-col overflow-hidden text-xs">
+            <div class="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-700">
+                <select id="corte-tipo" aria-label="Tipo de corte" class="appearance-none text-center md:text-left flex-1 md:flex-none min-w-0 bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-sm font-bold text-white outline-none focus:border-purple-400"></select>
+                <button id="btn-corte-ajustes" class="md:hidden px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Ajustes">⚙️</button>
+                <button id="btn-corte-imagen" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Descargar imagen">⬇ <span class="hidden md:inline">Imagen</span></button>
+                <button id="btn-corte-cerrar" class="md:order-last px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Cerrar (Esc)">✕</button>
+                <div class="flex items-center gap-1.5 w-full md:w-auto md:flex-1 min-w-0">
+                    <button id="btn-corte-time-prev" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Hora anterior (←)">&lsaquo;</button>
+                    <button id="btn-corte-play" class="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded font-bold transition" title="Reproducir (espacio)">▶</button>
+                    <button id="btn-corte-time-next" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Hora siguiente (→)">&rsaquo;</button>
+                    <input type="range" id="corte-time-slider" min="0" max="40" value="0" aria-label="Hora del pronóstico" class="flex-1 min-w-0 cursor-pointer accent-purple-500">
+                    <span id="corte-time-display-date" class="font-mono font-bold text-white whitespace-nowrap">Cargando...</span>
+                    <span id="corte-time-display-offset" class="font-mono text-purple-300 w-10 text-right">+0h</span>
+                </div>
+            </div>
+            <div id="corte-ajustes" class="hidden md:flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 border-b border-slate-700">
+                <div class="flex items-center gap-1 flex-wrap">
+                    <span class="font-bold text-purple-300">A</span>
+                    <input type="number" id="input-lat-a" step="0.1" aria-label="Latitud de A" class="w-[4.5rem] px-1 py-1 bg-slate-800 border border-slate-600 rounded text-center text-white outline-none focus:border-purple-400">
+                    <input type="number" id="input-lon-a" step="0.1" aria-label="Longitud de A" class="w-[4.5rem] px-1 py-1 bg-slate-800 border border-slate-600 rounded text-center text-white outline-none focus:border-purple-400">
+                    <span class="font-bold text-purple-300 ml-1">B</span>
+                    <input type="number" id="input-lat-b" step="0.1" aria-label="Latitud de B" class="w-[4.5rem] px-1 py-1 bg-slate-800 border border-slate-600 rounded text-center text-white outline-none focus:border-purple-400">
+                    <input type="number" id="input-lon-b" step="0.1" aria-label="Longitud de B" class="w-[4.5rem] px-1 py-1 bg-slate-800 border border-slate-600 rounded text-center text-white outline-none focus:border-purple-400">
+                    <button id="btn-update-coords" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition">Graficar</button>
+                    <span id="corte-largo" class="text-slate-400 ml-1"></span>
+                </div>
+                <label class="flex items-center gap-1.5">Viento
+                    <select id="corte-viento" class="appearance-none bg-slate-800 border border-slate-600 rounded px-1.5 py-1 text-white outline-none">
+                        <option value="barbas">Barbas</option><option value="estelas">Estelas</option><option value="nada">Ocultar</option>
+                    </select>
+                </label>
+                <label id="corte-velocidad-grupo" class="flex items-center gap-1.5">Velocidad
+                    <input type="range" id="corte-wind-speed" min="0.2" max="3.0" step="0.1" value="1.0" class="w-16 cursor-pointer accent-purple-500">
+                    <span id="corte-wind-speed-label" class="font-mono w-7">1.0x</span>
+                </label>
+                <label class="flex items-center gap-1.5">Relleno
+                    <input type="range" id="corte-hr-opacity" min="0" max="1" step="0.05" value="1.0" class="w-16 cursor-pointer accent-purple-500">
+                    <span id="corte-hr-opacity-label" class="font-mono w-8">100%</span>
+                </label>
+            </div>
+            <div id="corte-grafico-container" class="flex-1 min-h-0 relative overflow-hidden" style="touch-action:none">
+                <canvas id="corte-lienzo" class="absolute inset-0 w-full h-full"></canvas>
+                <canvas id="corte-estelas" class="absolute pointer-events-none"></canvas>
+                <div id="corte-cruz" class="hidden absolute pointer-events-none"></div>
+                <div id="corte-lectura" class="hidden absolute pointer-events-none bg-slate-950/95 border border-slate-600 rounded px-2.5 py-1.5 whitespace-nowrap shadow-lg"></div>
+                <div id="corte-aviso" class="hidden absolute top-5 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-slate-600 text-white font-bold px-3 py-1.5 rounded-full"></div>
             </div>
         </div>
     </div>
@@ -277,14 +291,15 @@
 
             <!-- 3. Slider de Tiempo (absorbe todo el espacio libre) -->
             <div class="flex items-center gap-1 bg-slate-800 px-2 py-0.5 rounded border border-slate-600 flex-1 min-w-[180px]">
+                <button id="btn-play" class="px-1.5 text-blue-400 hover:text-white font-bold text-sm leading-none" title="Reproducir" aria-label="Reproducir">▶</button>
                 <button id="btn-time-prev" class="px-1.5 text-slate-300 hover:text-white font-bold text-sm leading-none">&lsaquo;</button>
                 <input type="range" id="time-slider" min="0" max="40" value="0" class="w-full cursor-pointer accent-blue-500">
                 <button id="btn-time-next" class="px-1.5 text-slate-300 hover:text-white font-bold text-sm leading-none">&rsaquo;</button>
                 <span id="time-display" class="font-bold text-blue-400 w-11 text-right ml-1 shrink-0">+0h</span>
             </div>
 
-            <!-- 4. Controles Satélite, Rayos, Ríos y Acciones -->
-            <div class="flex items-center gap-1.5 shrink-0">
+            <!-- 4. Controles Satélite, Rayos, Ríos y Acciones (en móvil se desliza hacia los lados) -->
+            <div class="flex items-center gap-1.5 max-w-full overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
                 <select id="sat-select" class="bg-slate-800 border border-violet-500/70 rounded px-1.5 py-0.5 text-violet-200 font-bold outline-none cursor-pointer hover:bg-slate-700 transition" title="Capa Satelital GOES-19">
                     <option value="none" selected>🛰️ Sat: OFF</option>
                     <option value="ir">🛰️ IR (C13)</option>
@@ -304,15 +319,15 @@
         <!-- FILA 2: Doble Colorbar Horizontal a todo lo ancho (lado a lado) -->
         <div id="colorbar-container" class="w-full flex items-center gap-2 cursor-pointer" title="Configurar Paleta">
             <!-- Colorbar Modelo -->
-            <div id="model-colorbar-wrap" class="hidden flex-1 flex items-center gap-2 bg-slate-800/90 px-2.5 py-0.5 rounded border border-slate-600 hover:bg-slate-700 transition">
-                <span id="cb-min" class="text-[10px] text-gray-300 shrink-0">0</span>
+            <div id="model-colorbar-wrap" class="hidden min-w-0 flex-1 flex items-center gap-2 bg-slate-800/90 px-2.5 py-0.5 rounded border border-slate-600 hover:bg-slate-700 transition">
+                <span id="cb-min" class="whitespace-nowrap text-[10px] text-gray-300 shrink-0">0</span>
                 <div class="cb-gradient h-2 flex-1 rounded" style="background: linear-gradient(to right, #0000ff, #00ffff, #00ff00, #ffff00, #ff0000);"></div>
-                <span id="cb-max" class="text-[10px] text-gray-300 shrink-0">100</span>
+                <span id="cb-max" class="whitespace-nowrap text-[10px] text-gray-300 shrink-0">100</span>
             </div>
             <!-- Colorbar GOES -->
-            <div id="goes-colorbar-wrap" class="hidden flex-1 flex items-center gap-2 bg-slate-800/90 px-2.5 py-0.5 rounded border border-violet-500/60">
+            <div id="goes-colorbar-wrap" class="hidden min-w-0 flex-1 flex items-center gap-2 bg-slate-800/90 px-2.5 py-0.5 rounded border border-violet-500/60">
                 <span id="goes-cb-min" class="text-[10px] text-violet-200 shrink-0">-90°C</span>
-                <canvas id="goes-colorbar-canvas" width="512" height="8" class="h-2 flex-1 rounded"></canvas>
+                <canvas id="goes-colorbar-canvas" width="512" height="8" class="h-2 min-w-0 flex-1 rounded"></canvas>
                 <span id="goes-cb-max" class="text-[10px] text-violet-200 shrink-0">+50°C</span>
             </div>
         </div>

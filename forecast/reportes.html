@@ -70,10 +70,9 @@
         </div>
 
         <!-- Botón de Descarga -->
-        <a href="https://raw.githubusercontent.com/okasakibot/meteoclima-data3/main/met_daily_report.pdf"
+        <a id="btn-descargar"
            download="met_daily_report.pdf"
-           target="_blank"
-           class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-5 rounded-lg shadow-lg transition flex items-center gap-2 border border-blue-400">
+           class="hidden bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-5 rounded-lg shadow-lg transition items-center gap-2 border border-blue-400">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
             </svg>
@@ -108,7 +107,12 @@
 
     </main>
 
-    <script>
+    <script type="module">
+        import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { auth, db } from "../static/js/meteosaki/firebase.js";
+        import { importAesKey, descifrar } from "../static/js/meteosaki/cripto.js";
+
         // Configurar el worker de PDF.js
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
@@ -120,10 +124,30 @@
         const loadingText = document.getElementById('loading-text');
         const controls = document.getElementById('controls');
 
+        // El PDF se publica cifrado: la llave solo se obtiene con la sesión iniciada
+        async function descargarReporte() {
+            const [res, meta] = await Promise.all([
+                fetch(pdfUrl),
+                getDoc(doc(db, "metadatos_modelo", "estado_actual")),
+            ]);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const buffer = await res.arrayBuffer();
+            if (new TextDecoder().decode(buffer.slice(0, 5)) === '%PDF-') return buffer; // Publicado sin cifrar
+
+            const key = await importAesKey(meta.data()?.llave_reporte);
+            if (!key) throw new Error("Falta llave_reporte en metadatos_modelo/estado_actual.");
+            return descifrar(buffer, key);
+        }
+
         async function renderFlipbook() {
             try {
                 // 1. Descargar el documento PDF
-                const loadingTask = pdfjsLib.getDocument(pdfUrl);
+                const datosPdf = await descargarReporte();
+                const btnDescargar = document.getElementById('btn-descargar');
+                btnDescargar.href = URL.createObjectURL(new Blob([datosPdf], { type: 'application/pdf' }));
+                btnDescargar.classList.replace('hidden', 'flex');
+
+                const loadingTask = pdfjsLib.getDocument({ data: datosPdf });
                 const pdf = await loadingTask.promise;
                 const numPages = pdf.numPages;
 
@@ -198,8 +222,12 @@
             }
         }
 
-        // Iniciar
-        renderFlipbook();
+        // Iniciar (sin sesión, volver al visor para ingresar)
+        let iniciado = false;
+        onAuthStateChanged(auth, (user) => {
+            if (!user) window.location.replace("index.html");
+            else if (!iniciado) { iniciado = true; renderFlipbook(); }
+        });
     </script>
 </body>
 </html>

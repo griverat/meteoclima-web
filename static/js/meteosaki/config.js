@@ -1,22 +1,9 @@
 // static/js/config.js
 
 // ==========================================
-// 1. INICIALIZACIÓN DE FIREBASE
+// 1. FIREBASE
 // ==========================================
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-export const firebaseConfig = {
-    apiKey: "AIzaSyCt-F47o7avnEJx6_WuBX0EO845FTiROWo",
-    authDomain: "meteoclima-lab.firebaseapp.com",
-    projectId: "meteoclima-lab"
-};
-
-export const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const db = getFirestore(app);
-export const provider = new GoogleAuthProvider();
+export { app, auth, db, provider } from "./firebase.js";
 
 // ==========================================
 // 2. CONSTANTES GEOGRÁFICAS Y DE RESOLUCIÓN
@@ -74,6 +61,7 @@ export const state = {
     // Configuración y Capas del Mapa
     isWindActive: true,
     windLayer: null,
+    equipoLento: false,       // Lo detecta viento.js; apaga los efectos costosos
     heatLayer: null,
     currentBaseMapLayer: null,
     currentLabelsLayer: null,
@@ -85,14 +73,6 @@ export const state = {
 
     // Interacción de Corte Transversal
     isSelectingCrossSection: false,
-    crossSectionPoints: [],
-    crossSectionLine: null,
-    crossSectionMarkers: [],
-    crossSectionAnimId: null,
-    crossSectionParticles: [],
-    isCrossSectionWindActive: true,
-    crossSectionWindSpeed: 1.0,
-    crossSectionHrOpacity: 1.0,
 
     // Variables de Paleta Personalizada
     customPaletteStops: null,
@@ -139,9 +119,9 @@ export const GOES_PATHS = {
     GLM_JSON: `${DATA3_BASE}/goes19_glm_latest.json`,
     RIOS_GEOJSON: `${DATA3_BASE}/rios_ac_latest.geojson`,
     CUENCAS_GEOJSON: `${DATA3_BASE}/cuencas_ac_latest.geojson`,
-    ROADS_GEOJSON: `${DATA3_BASE}/carreteras_criticas_peru.geojson`,
+    ROADS_GEOJSON: new URL("../../../data/carreteras_criticas_peru.min.geojson", import.meta.url).href,
     ALERTS_JSON: `${DATA3_BASE}/alertas_latest.json`,
-    BORDERS_GEOJSON: "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson",
+    BORDERS_GEOJSON: new URL("../../../data/fronteras.geojson", import.meta.url).href,
 };
 
 export const GOES_SETTINGS = {

@@ -3,14 +3,15 @@ import {
     dx, dy, width, height, limitesData
 } from './config.js';
 import { map, cargarMapaBase, applyLayerStyles, setBordersVisible, setLabelsVisible, setRoadsVisible } from './mapa.js';
-import { actualizarMapa, descargarCapa, renderizarCalor, renderizarViento, prefetchCorteTransversal } from './datos.js';
-import { initGoesSystem, buildSyncedFrames, setRiversVisible, drawGoesColorbar } from './goes_controller.js';
+import { actualizarMapa, descargarCapa, renderizarCalor, renderizarViento, pasoEnMemoria, precargarPasos } from './datos.js';
+import { initGoesSystem, buildSyncedFrames, setRiversVisible, drawGoesColorbar, animarRayos, cuadroGoesEnMemoria, precargarAnimacionGoes, horaDelModelo, cuadroMasCercano } from './goes_controller.js';
 import { initAlertsUI } from './alertas.js';
+import { iniciarCorte } from './corte.js';
 
 // ==========================================
 // 1. FORMATO DE FECHAS
 // ==========================================
-function formatForecastDate(baseDateStr, addedHours) {
+export function formatForecastDate(baseDateStr, addedHours) {
     if (!baseDateStr) return `Cargando...`;
     let str = String(baseDateStr).replace(/\D/g, '');
 
@@ -93,311 +94,7 @@ map.on('mousemove', (e) => {
 });
 
 // ==========================================
-// 3. LÓGICA DE CORTE TRANSVERSAL
-// ==========================================
-function ordenarPuntos(latA, lonA, latB, lonB) {
-    let swapped = false;
-    if (latA === latB) {
-        if (lonA > lonB) { let temp = lonA; lonA = lonB; lonB = temp; swapped = true; }
-    } else if (lonA === lonB) {
-        if (latA > latB) { let temp = latA; latA = latB; latB = temp; swapped = true; }
-    } else {
-        if (lonA > lonB) {
-            let tempLon = lonA; lonA = lonB; lonB = tempLon;
-            let tempLat = latA; latA = latB; latB = tempLat;
-            swapped = true;
-        }
-    }
-    return { p1: L.latLng(latA, lonA), p2: L.latLng(latB, lonB), swapped };
-}
-
-map.on('click', (e) => {
-    if (!state.isSelectingCrossSection) return;
-    if (!limitesData.contains(e.latlng)) { alert("Punto fuera de dominio."); return; }
-
-    let nuevoPunto = e.latlng;
-    if (state.crossSectionPoints.length === 1) {
-        if (Math.abs(nuevoPunto.lat - state.crossSectionPoints[0].lat) > Math.abs(nuevoPunto.lng - state.crossSectionPoints[0].lng)) nuevoPunto.lng = state.crossSectionPoints[0].lng;
-        else nuevoPunto.lat = state.crossSectionPoints[0].lat;
-    }
-    state.crossSectionPoints.push(nuevoPunto);
-    state.crossSectionMarkers.push(L.circleMarker(nuevoPunto, { radius: 5, color: '#9333ea', fillColor: '#a855f7', fillOpacity: 1 }).addTo(map));
-
-    if (state.crossSectionPoints.length === 1) {
-        document.getElementById('btn-cross-section').innerText = "📍 Clic en el Fin...";
-    } else if (state.crossSectionPoints.length === 2) {
-        let pts = ordenarPuntos(state.crossSectionPoints[0].lat, state.crossSectionPoints[0].lng, state.crossSectionPoints[1].lat, state.crossSectionPoints[1].lng);
-        state.crossSectionPoints = [pts.p1, pts.p2];
-
-        state.crossSectionLine = L.polyline(state.crossSectionPoints, { color: '#9333ea', weight: 4, dashArray: '8, 8' }).addTo(map);
-
-        document.getElementById('input-lat-a').value = state.crossSectionPoints[0].lat.toFixed(2);
-        document.getElementById('input-lon-a').value = state.crossSectionPoints[0].lng.toFixed(2);
-        document.getElementById('input-lat-b').value = state.crossSectionPoints[1].lat.toFixed(2);
-        document.getElementById('input-lon-b').value = state.crossSectionPoints[1].lng.toFixed(2);
-
-        document.getElementById('modal-corte').classList.remove('hidden');
-
-        const sliderVal = Number(document.getElementById('time-slider').value);
-        const corteIdx = (state.goesVar !== 'none' && state.syncedFrames[sliderVal])
-            ? state.syncedFrames[sliderVal].modelIdx
-            : sliderVal;
-        procesarCorteTransversal(state.crossSectionPoints[0], state.crossSectionPoints[1], corteIdx);
-
-        state.isSelectingCrossSection = false;
-        document.getElementById('btn-cross-section').classList.replace('bg-purple-600', 'bg-purple-100');
-        document.getElementById('btn-cross-section').classList.replace('text-white', 'text-purple-800');
-        document.getElementById('btn-cross-section').innerText = "📐 Corte";
-        document.getElementById('map').style.cursor = '';
-    }
-});
-
-function sampleBicubic(arr, lat, lon) {
-    if (!arr) return null;
-    const fy = (lat - latInicio) / dy;
-    const fx = (lon - lonInicio) / dx;
-    if (fy < 0 || fy > height - 1 || fx < 0 || fx > width - 1) return null;
-
-    const ix = Math.floor(fx);
-    const iy = Math.floor(fy);
-    const tx = fx - ix;
-    const ty = fy - iy;
-
-    const getVal = (x, y) => {
-        const cx = Math.max(0, Math.min(width - 1, x));
-        const cy = Math.max(0, Math.min(height - 1, y));
-        const v = arr[cy * width + cx];
-        return (v === null || isNaN(v) || !isFinite(v) || Math.abs(v) > 1e19) ? null : v;
-    };
-
-    const cubic = (p0, p1, p2, p3, t) => {
-        if (p1 === null || p2 === null) return null;
-        if (p0 === null) p0 = p1;
-        if (p3 === null) p3 = p2;
-        const a = -0.5 * p0 + 1.5 * p1 - 1.5 * p2 + 0.5 * p3;
-        const b = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
-        const c = -0.5 * p0 + 0.5 * p2;
-        return ((a * t + b) * t + c) * t + p1;
-    };
-
-    const rows = [0, 0, 0, 0];
-    for (let j = -1; j <= 2; j++) {
-        rows[j + 1] = cubic(
-            getVal(ix - 1, iy + j),
-            getVal(ix,     iy + j),
-            getVal(ix + 1, iy + j),
-            getVal(ix + 2, iy + j),
-            tx
-        );
-    }
-    return cubic(rows[0], rows[1], rows[2], rows[3], ty);
-}
-
-let corteRenderToken = 0;
-async function procesarCorteTransversal(p1, p2, forceTimeIdx = null) {
-    const myCorteToken = ++corteRenderToken;
-    const container = document.getElementById('corte-grafico-container');
-    if (state.crossSectionAnimId) cancelAnimationFrame(state.crossSectionAnimId);
-    state.crossSectionParticles = [];
-
-    container.innerHTML = `<div class="text-center text-gray-500 flex flex-col items-center justify-center h-full w-full absolute z-[200]"><svg class="animate-spin h-12 w-12 mb-4 text-purple-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><p class="text-xl font-bold text-gray-700 mb-1">Calculando Perfil Atmosférico 3D...</p></div>`;
-
-    const sliderInterno = document.getElementById('corte-time-slider');
-    let timeIdx = forceTimeIdx !== null ? forceTimeIdx : sliderInterno.value;
-    sliderInterno.value = timeIdx;
-    let horasAgregadas = timeIdx * 3;
-
-    if(document.getElementById('corte-time-display-date')) {
-        document.getElementById('corte-time-display-date').innerText = formatForecastDate(state.fechaActual, horasAgregadas);
-        document.getElementById('corte-time-display-offset').innerText = `+${horasAgregadas}h`;
-    }
-
-    const nivelesAll = [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100];
-    try {
-        let promesas = [];
-        for (let i = 0; i < nivelesAll.length; i++) {
-            promesas.push(Promise.all([
-                descargarCapa('r', timeIdx, i),
-                descargarCapa('u', timeIdx, i),
-                descargarCapa('v', timeIdx, i),
-                descargarCapa('w', timeIdx, i)
-            ]).catch(() => null));
-        }
-        let promesaGeopotencial = descargarCapa('z', timeIdx, null).catch(() => null);
-
-        const [resultadosNivelesAll, dataZ] = await Promise.all([Promise.all(promesas), promesaGeopotencial]);
-        if (myCorteToken !== corteRenderToken) return;
-        let validNiveles = [], resultadosNiveles = [];
-        for (let i = 0; i < nivelesAll.length; i++) {
-            if (resultadosNivelesAll[i] !== null) {
-                validNiveles.push(nivelesAll[i]);
-                resultadosNiveles.push(resultadosNivelesAll[i]);
-            }
-        }
-
-        const numPoints = 120;
-        let lats = [], lons = [], ejeX = [];
-        const isLonCut = p1.lat === p2.lat;
-        const dist = Math.sqrt((p2.lng - p1.lng)**2 + (p2.lat - p1.lat)**2);
-        const unitX = (p2.lng - p1.lng) / dist;
-        const unitY = (p2.lat - p1.lat) / dist;
-
-        for (let i = 0; i < numPoints; i++) {
-            const f = i / (numPoints - 1);
-            const curLat = p1.lat + (p2.lat - p1.lat) * f;
-            const curLon = p1.lng + (p2.lng - p1.lng) * f;
-            lats.push(curLat);
-            lons.push(curLon);
-            ejeX.push(isLonCut ? curLon : curLat);
-        }
-
-        // Topografía suavizada con interpolación bicúbica
-        let topoY = [];
-        for (let i = 0; i < numPoints; i++) {
-            const zInterp = sampleBicubic(dataZ, lats[i], lons[i]);
-            topoY.push(zInterp !== null ? Math.min(1000, Math.max(100, zInterp)) : 1000);
-        }
-
-        // Matrices de HR y viento suavizadas con interpolación bicúbica
-        let zMatrix = [], uProjMatrix = [], wMatrix = [];
-        for (let lvl = 0; lvl < validNiveles.length; lvl++) {
-            let filaR = [], filaU = [], filaW = [];
-            const arrR = resultadosNiveles[lvl][0];
-            const arrU = resultadosNiveles[lvl][1];
-            const arrV = resultadosNiveles[lvl][2];
-            const arrW = resultadosNiveles[lvl][3];
-
-            for (let i = 0; i < numPoints; i++) {
-                const rVal = sampleBicubic(arrR, lats[i], lons[i]);
-                let projU = 0, wVal = 0;
-
-                if (rVal !== null) {
-                    const uVal = sampleBicubic(arrU, lats[i], lons[i]) || 0;
-                    const vVal = sampleBicubic(arrV, lats[i], lons[i]) || 0;
-                    const wRaw = sampleBicubic(arrW, lats[i], lons[i]) || 0;
-                    projU = (uVal * unitX) + (vVal * unitY);
-                    wVal = wRaw * 15.0;
-                }
-                filaR.push(rVal !== null ? Math.max(0, Math.min(100, rVal)) : null);
-                filaU.push(projU);
-                filaW.push(wVal);
-            }
-            zMatrix.push(filaR);
-            uProjMatrix.push(filaU);
-            wMatrix.push(filaW);
-        }
-
-        container.innerHTML = `<div id="plot-container" class="w-full h-full absolute top-0 left-0 z-10 bg-[#000000]"></div><canvas id="wind-canvas" class="w-full h-full absolute top-0 left-0 z-20 pointer-events-none"></canvas><button id="btn-toggle-cross-wind" class="absolute top-4 right-4 z-30 px-3 py-1 bg-slate-800 border border-slate-600 text-white text-xs font-bold rounded shadow-lg opacity-80 hover:opacity-100 transition">⏸️ Ocultar Estelas</button>`;
-
-        const traceR = {
-          z: zMatrix,
-          x: ejeX,
-          y: validNiveles,
-          type: 'contour',
-          opacity: state.crossSectionHrOpacity ?? 1.0,
-          zauto: false,
-          zmin: 0,
-          zmax: 100,
-          autocontour: false,
-          colorscale: [
-              [0.0, 'black'],
-              [0.7, 'black'],
-              [0.7, 'yellow'],
-              [0.85, 'green'],
-              [1.0, 'blue']
-          ],
-          colorbar: {
-              title: 'Humedad Relativa (%)',
-              tickfont: { color: 'white' },
-              titlefont: { color: 'white' }
-          },
-          contours: {
-              showlines: false,
-              start: 0,
-              end: 100,
-              size: 10
-          },
-          line: {
-              smoothing: 1.3
-          },
-          connectgaps: false,
-          hoverinfo: 'x+y+z'
-      };
-
-        const traceTopo = {
-            x: [...ejeX, ejeX[numPoints - 1], ejeX[0]],
-            y: [...topoY, 1000, 1000],
-            fill: 'toself',
-            fillcolor: '#654321',
-            mode: 'lines',
-            showlegend: false,
-            hoverinfo: 'none',
-            line: {
-                color: '#8b5a2b',
-                width: 2,
-                shape: 'spline',
-                smoothing: 1.3
-            }
-        };
-
-        const layout = { title: { text: `Perfil Vertical Transversal (${isLonCut ? 'Longitudinal' : 'Latitudinal'})`, font: {color: 'white'} }, plot_bgcolor: '#000000', paper_bgcolor: '#000000', yaxis: { title: 'Presión (hPa)', type: 'linear', autorange: false, range: [1000, 100], gridcolor: '#333', color: 'white', fixedrange: true }, xaxis: { title: isLonCut ? 'Longitud (°W/°E)' : 'Latitud (°S/°N)', tickformat: '.2f', gridcolor: '#333', color: 'white', fixedrange: true }, margin: { t: 50, b: 50, l: 60, r: 20 }, font: { family: 'Inter, sans-serif' } };
-
-        Plotly.newPlot('plot-container', [traceTopo, traceR], layout, {responsive: true, displayModeBar: false}).then(() => {
-            const canvas = document.getElementById('wind-canvas'); const ctx = canvas.getContext('2d'); const gd = document.getElementById('plot-container');
-            const pMin = 100, pMax = 1000; const xMin = Math.min(ejeX[0], ejeX[numPoints - 1]), xMax = Math.max(ejeX[0], ejeX[numPoints - 1]);
-            function resizeCanvas() { canvas.width = gd.clientWidth; canvas.height = gd.clientHeight; }
-            resizeCanvas(); window.addEventListener('resize', resizeCanvas);
-
-            function getWindAt(xPos, pPos) {
-                let xRatio = (xPos - ejeX[0]) / (ejeX[numPoints - 1] - ejeX[0]); let pRatio = (pMax - pPos) / (pMax - pMin);
-                let ix = Math.floor(Math.max(0, Math.min(xRatio * (numPoints - 1), numPoints - 1.001))); let ip = Math.floor(Math.max(0, Math.min(pRatio * (validNiveles.length - 1), validNiveles.length - 1.001)));
-                let fx = xRatio * (numPoints - 1) - ix, fp = pRatio * (validNiveles.length - 1) - ip;
-                let uInterp = 0, wInterp = 0;
-                if (uProjMatrix[ip] && uProjMatrix[ip+1]) {
-                    uInterp = ((uProjMatrix[ip][ix]||0)*(1-fx) + (uProjMatrix[ip][ix+1]||0)*fx)*(1-fp) + ((uProjMatrix[ip+1][ix]||0)*(1-fx) + (uProjMatrix[ip+1][ix+1]||0)*fx)*fp;
-                    wInterp = ((wMatrix[ip][ix]||0)*(1-fx) + (wMatrix[ip][ix+1]||0)*fx)*(1-fp) + ((wMatrix[ip+1][ix]||0)*(1-fx) + (wMatrix[ip+1][ix+1]||0)*fx)*fp;
-                }
-                return { u: uInterp, w: wInterp};
-            }
-
-            function resetParticle(p = {}) { p.x = xMin + Math.random() * (xMax - xMin); p.p = pMin + Math.random() * (pMax - pMin); p.age = 0; p.lifespan = 30 + Math.random() * 60; p.isNew = true; return p; }
-            for (let i = 0; i < 1500; i++) state.crossSectionParticles.push(resetParticle());
-
-            function animateTrails() {
-                if (!state.isCrossSectionWindActive) return;
-                ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0, 0, 0, 0.90)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-                ctx.globalCompositeOperation = 'source-over'; ctx.lineWidth = 1.8; ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'; ctx.beginPath();
-                for (let i = 0; i < state.crossSectionParticles.length; i++) {
-                    let pt = state.crossSectionParticles[i];
-                    let oldX_pix = gd._fullLayout.margin.l + gd._fullLayout.xaxis.c2p(pt.x); let oldY_pix = gd._fullLayout.margin.t + gd._fullLayout.yaxis.c2p(pt.p);
-                    let wind = getWindAt(pt.x, pt.p);
-                    const speed = state.crossSectionWindSpeed ?? 1.0;
-                    pt.x += wind.u * 0.003 * speed;
-                    pt.p += wind.w * 0.3 * speed;
-                    pt.age++;
-                    let topoIdxFloat = (pt.x - xMin) / (xMax - xMin) * (numPoints - 1); let idxInt = Math.floor(Math.max(0, Math.min(topoIdxFloat, numPoints - 2)));
-                    let topoAtX = topoY[idxInt] * (1 - (topoIdxFloat - idxInt)) + topoY[idxInt+1] * (topoIdxFloat - idxInt);
-                    if (pt.p < pMin || pt.p > topoAtX || pt.x < xMin || pt.x > xMax || pt.age > pt.lifespan) { resetParticle(pt); continue; }
-                    if (!pt.isNew) { ctx.moveTo(oldX_pix, oldY_pix); ctx.lineTo(gd._fullLayout.margin.l + gd._fullLayout.xaxis.c2p(pt.x), gd._fullLayout.margin.t + gd._fullLayout.yaxis.c2p(pt.p)); }
-                    pt.isNew = false;
-                }
-                ctx.stroke(); state.crossSectionAnimId = requestAnimationFrame(animateTrails);
-            }
-            animateTrails();
-
-            document.getElementById('btn-toggle-cross-wind').addEventListener('click', function() {
-                state.isCrossSectionWindActive = !state.isCrossSectionWindActive;
-                if (state.isCrossSectionWindActive) { this.innerText = "⏸️ Ocultar Estelas"; this.classList.replace('opacity-50', 'opacity-80'); animateTrails(); }
-                else { this.innerText = "▶️ Mostrar Estelas"; this.classList.replace('opacity-80', 'opacity-50'); cancelAnimationFrame(state.crossSectionAnimId); ctx.clearRect(0, 0, canvas.width, canvas.height); }
-            });
-            const maxTime = parseInt(sliderInterno.max || "40", 10);
-            prefetchCorteTransversal(Number(timeIdx) + 1, maxTime);
-            });
-            } catch (err) { console.error(err); container.innerHTML = `<div class="text-red-600 bg-red-100 p-4 rounded-lg font-bold">⚠️ Error: ${err.message}</div>`; }
-            }
-
-// ==========================================
-// 4. EVENTOS DOM (UI)
+// 3. EVENTOS DOM (UI)
 // ==========================================
 const LAYER_LABELS = {
     labels:  '🏷️ Etiquetas',
@@ -469,6 +166,88 @@ function renderLayerManager() {
     });
 }
 
+// ==========================================
+// REPRODUCCIÓN AUTOMÁTICA
+// ==========================================
+const MS_POR_PASO_MODELO = 700; // 3 h de pronóstico
+const MS_POR_PASO_GOES = 250;
+const MS_PAUSA_FINAL = 700;
+const MIN_CUADROS_GOES = 4;     // Cuadros en memoria para empezar a moverse
+let reproduciendo = null;
+
+function pintarBotonPlay(cargando = false) {
+    const btn = document.getElementById('btn-play');
+    if (!btn) return;
+    btn.innerText = reproduciendo ? '⏸' : '▶';
+    btn.classList.toggle('animate-pulse', Boolean(reproduciendo) && cargando);
+    btn.title = btn.ariaLabel = reproduciendo ? 'Pausar' : 'Reproducir';
+}
+
+function detenerReproduccion() {
+    if (!reproduciendo) return;
+    reproduciendo = null;
+    pintarBotonPlay();
+}
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function reproducir(slider) {
+    const turno = reproduciendo = {};
+    const activa = () => reproduciendo === turno;
+    pintarBotonPlay();
+    if (state.goesVar !== 'none') return reproducirGoes(slider, activa);
+
+    while (activa()) {
+        const siguiente = Number(slider.value) >= Number(slider.max) ? 0 : Number(slider.value) + 1;
+        slider.value = String(siguiente);
+        // La transición dura todo el paso: el movimiento es continuo. Al volver al inicio, salta.
+        await actualizarMapa(false, { duracion: siguiente === 0 ? 0 : MS_POR_PASO_MODELO, adelante: 6, reproduciendo: true });
+        await esperar(MS_POR_PASO_MODELO);
+    }
+}
+
+// Cada cuadro del satélite pesa 1-2 MB: se reproduce lo que ya llegó, saltando lo que falta,
+// mientras el resto se descarga. Nunca se detiene a esperar un cuadro.
+async function reproducirGoes(slider, activa) {
+    const total = state.syncedFrames.length;
+    const listo = (i) => cuadroGoesEnMemoria(i) && pasoEnMemoria(state.syncedFrames[i].modelIdx);
+
+    // Al mover el mapa cambia el recorte: se vuelve a precargar para la vista nueva
+    let vista = 0;
+    const precargarVista = () => {
+        const mia = ++vista;
+        precargarAnimacionGoes(() => activa() && mia === vista);
+    };
+    // Igual para el modelo si cambia la variable, el nivel o el viento durante la reproducción
+    const pasosModelo = [...new Set(state.syncedFrames.map((f) => f.modelIdx))];
+    const valor = (id) => document.getElementById(id).value;
+    let seleccion = null;
+    precargarVista();
+    map.on('moveend', precargarVista);
+
+    while (activa()) {
+        const seleccionActual = `${valor('var-select')}_${valor('level-select')}_${state.isWindActive}`;
+        if (seleccionActual !== seleccion) {
+            seleccion = seleccionActual;
+            precargarPasos(pasosModelo);
+        }
+        const listos = Array.from({ length: total }, (_, i) => i).filter(listo);
+        pintarBotonPlay(listos.length < total);
+        if (listos.length < Math.min(MIN_CUADROS_GOES, total)) {
+            await esperar(100);
+            continue;
+        }
+        const actual = Number(slider.value);
+        const siguiente = listos.find((i) => i > actual) ?? listos[0];
+        slider.value = String(siguiente);
+        await actualizarMapa(false, { reproduciendo: true });
+        const despues = listos.find((i) => i > siguiente);
+        // Con cuadros faltantes se avanza más despacio, para conservar el ritmo
+        await esperar(despues === undefined ? MS_PAUSA_FINAL : Math.min(MS_PAUSA_FINAL, MS_POR_PASO_GOES * (despues - siguiente)));
+    }
+    map.off('moveend', precargarVista);
+}
+
 export function initUI() {
     // Controles de Tiempo Generales
     const sliderTiempo = document.getElementById('time-slider');
@@ -479,8 +258,29 @@ export function initUI() {
         document.getElementById('btn-time-next')?.addEventListener('click', () => {
             if (parseInt(sliderTiempo.value) < parseInt(sliderTiempo.max)) { sliderTiempo.value++; sliderTiempo.dispatchEvent(new Event('input')); sliderTiempo.dispatchEvent(new Event('change')); }
         });
-        sliderTiempo.addEventListener('input', (e) => actualizarTextosFecha(e.target.value));
-        sliderTiempo.addEventListener('change', () => actualizarMapa(false));
+        // Arrastrar el slider mueve el mapa en vivo; si faltan datos, espera a que el dedo se detenga
+        let esperaArrastre = null;
+        let ultimoPedido = null;
+        const mostrarPaso = () => {
+            clearTimeout(esperaArrastre);
+            if (ultimoPedido === sliderTiempo.value) return;
+            ultimoPedido = sliderTiempo.value;
+            actualizarMapa(false).finally(() => { ultimoPedido = null; });
+        };
+        sliderTiempo.addEventListener('input', (e) => {
+            detenerReproduccion();
+            actualizarTextosFecha(e.target.value);
+            clearTimeout(esperaArrastre);
+            const v = Number(e.target.value);
+            const paso = state.goesVar !== 'none' ? state.syncedFrames[v]?.modelIdx : v;
+            if (pasoEnMemoria(paso)) mostrarPaso();
+            else esperaArrastre = setTimeout(mostrarPaso, 120);
+        });
+        sliderTiempo.addEventListener('change', mostrarPaso);
+        document.getElementById('btn-play')?.addEventListener('click', () => {
+            if (reproduciendo) detenerReproduccion();
+            else reproducir(sliderTiempo);
+        });
     }
 
     // Modal Config y Paletas
@@ -625,84 +425,7 @@ export function initUI() {
         actualizarMapa(true);
     });
 
-    // Eventos del Modal Transversal
-    document.getElementById('btn-cross-section')?.addEventListener('click', function() {
-        state.isSelectingCrossSection = !state.isSelectingCrossSection;
-        state.crossSectionPoints = [];
-        if (state.isSelectingCrossSection) {
-            this.classList.replace('bg-purple-600', 'bg-red-600'); this.innerText = "📍 Cancelar"; document.getElementById('map').style.cursor = 'crosshair';
-            if (state.crossSectionLine) map.removeLayer(state.crossSectionLine);
-            state.crossSectionMarkers.forEach(m => map.removeLayer(m)); state.crossSectionMarkers = [];
-        } else {
-            this.classList.replace('bg-red-600', 'bg-purple-600'); this.innerText = "📐 Corte"; document.getElementById('map').style.cursor = '';
-        }
-    });
-
-    document.getElementById('btn-update-coords')?.addEventListener('click', () => {
-        let latA = parseFloat(document.getElementById('input-lat-a').value), lonA = parseFloat(document.getElementById('input-lon-a').value);
-        let latB = parseFloat(document.getElementById('input-lat-b').value), lonB = parseFloat(document.getElementById('input-lon-b').value);
-        if (isNaN(latA) || isNaN(lonA) || isNaN(latB) || isNaN(lonB)) return alert("Coordenadas inválidas.");
-
-        let r = ordenarPuntos(latA, lonA, latB, lonB);
-        if (r.swapped) { document.getElementById('input-lat-a').value = r.p1.lat.toFixed(2); document.getElementById('input-lon-a').value = r.p1.lng.toFixed(2); document.getElementById('input-lat-b').value = r.p2.lat.toFixed(2); document.getElementById('input-lon-b').value = r.p2.lng.toFixed(2); }
-        if (!limitesData.contains(r.p1) || !limitesData.contains(r.p2)) return alert("Fuera de dominio.");
-
-        state.crossSectionPoints = [r.p1, r.p2];
-        if (state.crossSectionLine) map.removeLayer(state.crossSectionLine);
-        state.crossSectionMarkers.forEach(m => map.removeLayer(m)); state.crossSectionMarkers = [];
-        state.crossSectionMarkers.push(L.circleMarker(r.p1, { radius: 5, color: '#9333ea', fillColor: '#a855f7', fillOpacity: 1 }).addTo(map));
-        state.crossSectionMarkers.push(L.circleMarker(r.p2, { radius: 5, color: '#9333ea', fillColor: '#a855f7', fillOpacity: 1 }).addTo(map));
-        state.crossSectionLine = L.polyline(state.crossSectionPoints, { color: '#9333ea', weight: 4, dashArray: '8, 8' }).addTo(map);
-
-        procesarCorteTransversal(r.p1, r.p2, document.getElementById('corte-time-slider').value);
-    });
-
-    document.getElementById('corte-time-slider')?.addEventListener('input', (e) => {
-        let h = e.target.value * 3;
-        if(document.getElementById('corte-time-display-date')) document.getElementById('corte-time-display-date').innerText = formatForecastDate(state.fechaActual, h);
-        if(document.getElementById('corte-time-display-offset')) document.getElementById('corte-time-display-offset').innerText = `+${h}h`;
-    });
-
-    document.getElementById('corte-time-slider')?.addEventListener('change', (e) => {
-        if (state.crossSectionPoints.length === 2) procesarCorteTransversal(state.crossSectionPoints[0], state.crossSectionPoints[1], e.target.value);
-    });
-
-    const corteSlider = document.getElementById('corte-time-slider');
-        if (corteSlider) {
-            const moverCorteSlider = (delta) => {
-                const min = parseInt(corteSlider.min || '0', 10);
-                const max = parseInt(corteSlider.max || '40', 10);
-                const actual = parseInt(corteSlider.value, 10);
-                const total = max - min + 1;
-
-                // Navegación circular: al pasar de max vuelve a min, y al bajar de min salta a max
-                const siguiente = min + (((actual - min + delta) % total) + total) % total;
-                corteSlider.value = siguiente;
-                corteSlider.dispatchEvent(new Event('input'));
-                corteSlider.dispatchEvent(new Event('change'));
-            };
-
-            document.getElementById('btn-corte-time-prev')?.addEventListener('click', () => moverCorteSlider(-1));
-            document.getElementById('btn-corte-time-next')?.addEventListener('click', () => moverCorteSlider(1));
-            document.getElementById('corte-wind-speed')?.addEventListener('input', (e) => {
-                    const val = parseFloat(e.target.value);
-                    state.crossSectionWindSpeed = val;
-                    const lbl = document.getElementById('corte-wind-speed-label');
-                    if (lbl) lbl.innerText = `${val.toFixed(1)}x`;
-                });
-            document.getElementById('corte-hr-opacity')?.addEventListener('input', (e) => {
-              const val = parseFloat(e.target.value);
-              state.crossSectionHrOpacity = val;
-              const lbl = document.getElementById('corte-hr-opacity-label');
-              if (lbl) lbl.innerText = `${Math.round(val * 100)}%`;
-
-              const gd = document.getElementById('plot-container');
-              if (gd && gd.data) {
-                  // Índice 1 corresponde a traceR dentro de [traceTopo, traceR]
-                  Plotly.restyle(gd, { opacity: val }, [1]);
-              }
-          });
-        }
+    iniciarCorte();
 
     // Constructor Paletas
     document.getElementById('btn-add-stop')?.addEventListener('click', () => {
@@ -745,20 +468,31 @@ export function initUI() {
     // Selector de Satélite GOES-19 (OFF / IR / WV)
     const satSelect = document.getElementById('sat-select');
     const btnGlm = document.getElementById('btn-glm-toggle');
+    let volverA = null; // Paso del modelo que se veía al encender el satélite
     satSelect?.addEventListener('change', async (e) => {
+        detenerReproduccion();
         const wasGoesActive = state.goesVar !== 'none';
         const val = e.target.value;
+        const pasoPrevio = Number(sliderTiempo?.value ?? 0);
         state.goesVar = val;
 
         if (val !== 'none') {
-            await initGoesSystem();
+            if (!await initGoesSystem()) {
+                state.goesVar = 'none';
+                e.target.value = 'none';
+                alert('No se pudo cargar el satélite. Inténtalo de nuevo en unos minutos.');
+                return;
+            }
             const frames = buildSyncedFrames(40);
             if (frames.length > 0 && sliderTiempo) {
                 sliderTiempo.min = '0';
                 sliderTiempo.max = String(frames.length - 1);
                 if (!wasGoesActive) {
-                    // Solo saltar al último frame al encender GOES desde OFF
-                    sliderTiempo.value = String(frames.length - 1);
+                    // Al encender, quedarse en la hora que se estaba viendo. El satélite solo tiene
+                    // imágenes hasta ahora: para una hora futura se muestra la más reciente.
+                    const frame = cuadroMasCercano(horaDelModelo(pasoPrevio));
+                    sliderTiempo.value = String(frame);
+                    volverA = { frame, paso: pasoPrevio };
                     state.lastModelIdx = null;
                 } else {
                     // Al cambiar entre IR y WV, mantener el frame actual
@@ -776,7 +510,9 @@ export function initUI() {
             if (sliderTiempo) {
                 sliderTiempo.min = '0';
                 sliderTiempo.max = '40';
-                sliderTiempo.value = '0';
+                // Volver al paso original o, si se movió el slider, al que corresponde a esa imagen
+                const paso = volverA?.frame === pasoPrevio ? volverA.paso : state.syncedFrames[pasoPrevio]?.modelIdx;
+                sliderTiempo.value = String(paso ?? 0);
             }
             state.showGLM = false;
             if (btnGlm) {
@@ -793,6 +529,7 @@ export function initUI() {
     btnGlm?.addEventListener('click', () => {
         if (state.goesVar === 'none') return;
         state.showGLM = !state.showGLM;
+        animarRayos();
         btnGlm.innerText = state.showGLM ? '⚡ Rayos: ON' : '⚡ Rayos: OFF';
         btnGlm.className = state.showGLM
             ? 'px-2 py-0.5 bg-violet-600 hover:bg-violet-500 text-white rounded transition font-bold border border-violet-400'
@@ -807,7 +544,8 @@ export function initUI() {
         btnRivers.className = next
             ? 'px-2 py-0.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded transition font-bold border border-cyan-400'
             : 'px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500';
-        await setRiversVisible(next);
+        btnRivers.classList.add('animate-pulse');
+        await setRiversVisible(next).finally(() => btnRivers.classList.remove('animate-pulse'));
     });
 
     // Botón Carreteras Críticas (100% independiente)
@@ -818,17 +556,10 @@ export function initUI() {
         btnRoads.className = next
             ? 'px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-white rounded transition font-bold border border-amber-400'
             : 'px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500';
-        await setRoadsVisible(next);
+        btnRoads.classList.add('animate-pulse');
+        await setRoadsVisible(next).finally(() => btnRoads.classList.remove('animate-pulse'));
     });
 
     // Inicializar Centro de Alertas
         initAlertsUI();
 }
-
-// ==========================================
-// 5. EXPOSICIÓN A GLOBAL (Para onclick HTML)
-// ==========================================
-window.cerrarCorte = function() {
-    document.getElementById('modal-corte').classList.add('hidden');
-    if (state.crossSectionAnimId) cancelAnimationFrame(state.crossSectionAnimId);
-};

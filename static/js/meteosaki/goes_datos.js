@@ -1,15 +1,15 @@
-import * as zarr from "https://esm.sh/zarrita";
 import { state, GOES_SETTINGS as SETTINGS } from "./config.js";
+import { descifrar } from "./cripto.js";
+
+// zarrita solo hace falta con el satélite encendido: se descarga en ese momento.
+let zarr = null;
 
 const sliceCache = new Map();
 const inFlight = new Map();
 
 async function decryptBuffer(buffer, key) {
   if (!key) return new Uint8Array(buffer);
-  const iv = new Uint8Array(buffer, 0, 12);
-  const ciphertext = new Uint8Array(buffer, 12);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-  return new Uint8Array(plain);
+  return new Uint8Array(await descifrar(buffer, key));
 }
 
 class EncryptedFetchStore {
@@ -31,7 +31,9 @@ class EncryptedFetchStore {
 function decodeZarrTimes(timeArr, units) {
   const m = /([a-z]+)\s+since\s+(.+)/i.exec(units || "seconds since 1970-01-01 00:00:00");
   const unit = m ? m[1].toLowerCase() : "seconds";
-  const baseMs = Date.parse((m ? m[2] : "1970-01-01T00:00:00").replace(" ", "T") + "Z");
+  // La hora puede faltar ("since 1970-01-01"). Se arma a mano: Safari rechaza "1970-01-01Z"
+  const [year, month, day, h = 0, min = 0, s = 0] = (m ? m[2] : "1970-01-01").match(/\d+/g).map(Number);
+  const baseMs = Date.UTC(year, month - 1, day, h, min, s);
   const mult = unit.startsWith("nano") ? 1e-6
              : unit.startsWith("micro") ? 1e-3
              : unit.startsWith("milli") ? 1
@@ -43,6 +45,7 @@ function decodeZarrTimes(timeArr, units) {
 }
 
 export async function openZarrMeta(url, id) {
+  zarr ??= await import("https://esm.sh/zarrita@0.7.7");
   const store = new EncryptedFetchStore(url, () => state.keys?.goes);
   const root = await zarr.open.v3(store, { kind: "group" });
 
@@ -135,6 +138,15 @@ function setCache(key, value) {
   }
 }
 
+const claveRecorte = (meta, varName, timeIdx, idx) =>
+  `${meta.id}_${varName}_${timeIdx}_${idx.y0}_${idx.y1}_${idx.x0}_${idx.x1}`;
+
+/** ¿El recorte visible ya está en RAM? */
+export function recorteEnMemoria(meta, varName, timeIdx, viewBounds) {
+  const idx = computeViewportIndices(meta, viewBounds);
+  return !idx || sliceCache.has(claveRecorte(meta, varName, timeIdx, idx));
+}
+
 /**
  * Descarga (o devuelve desde RAM) únicamente el recorte visible del Zarr.
  */
@@ -142,7 +154,7 @@ export async function getViewportSlice(meta, varName, timeIdx, viewBounds) {
   const idx = computeViewportIndices(meta, viewBounds);
   if (!idx) return null;
 
-  const key = `${meta.id}_${varName}_${timeIdx}_${idx.y0}_${idx.y1}_${idx.x0}_${idx.x1}`;
+  const key = claveRecorte(meta, varName, timeIdx, idx);
   if (sliceCache.has(key)) {
     const cached = sliceCache.get(key);
     setCache(key, cached); // Refrescar LRU
