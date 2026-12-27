@@ -124,7 +124,9 @@ export const GOES_PATHS = {
     RIOS_GEOJSON: `${DATA3_BASE}/rios_ac_latest.geojson`,
     CUENCAS_GEOJSON: `${DATA3_BASE}/cuencas_ac_latest.geojson`,
     ROADS_GEOJSON: new URL("../../../data/carreteras_criticas_peru.min.geojson", import.meta.url).href,
-    ALERTS_JSON: `${DATA3_BASE}/alertas_latest.json`,
+    ALERTS_JSON: `${DATA3_BASE}/alertas_ecmwf_latest.json`,
+    ALERTS_ECMWF_JSON: `${DATA3_BASE}/alertas_ecmwf_latest.json`,
+    ALERTS_GFS_JSON: `${DATA3_BASE}/alertas_gfs_latest.json`,
     BORDERS_GEOJSON: new URL("../../../data/fronteras.geojson", import.meta.url).href,
 };
 

@@ -21,7 +21,12 @@ const HORIZON_LABEL = {
 };
 
 async function loadAlerts() {
-    const res = await fetch(`${GOES_PATHS.ALERTS_JSON}?t=${Date.now()}`);
+    const modelo = state.activeModel || 'ecmwf';
+    const alertsUrl = modelo === 'gfs'
+        ? (GOES_PATHS.ALERTS_GFS_JSON || GOES_PATHS.ALERTS_JSON)
+        : (GOES_PATHS.ALERTS_ECMWF_JSON || GOES_PATHS.ALERTS_JSON);
+
+    const res = await fetch(`${alertsUrl}?t=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = await res.arrayBuffer();
 
@@ -73,17 +78,25 @@ function renderList() {
         const horTag = `<span class="text-[10px] text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-600">${HORIZON_LABEL[it.horizonte] || it.horizonte}</span>`;
 
         if (currentTab === 'quebradas') {
+          const acTramo = it.ac_tramo_pct ?? it.ac_pct;
+          const acCuenca = it.ac_cuenca_pct ?? it.ac_pct;
+          const acHtml = `
+              ${acTramo !== undefined ? `<span>AC tramo: <b>${acTramo > 0 ? '+' : ''}${acTramo}%</b></span>` : ''}
+              ${acCuenca !== undefined ? `<span>AC cuenca: <b>${acCuenca > 0 ? '+' : ''}${acCuenca}%</b></span>` : ''}
+          `;
+
           const metricsHtml = it.horizonte === 'nowcast'
               ? `
                   ${it.goes_tb_c !== null && it.goes_tb_c !== undefined && it.goes_tb_c <= -30 ? `<span>GOES: <b>${it.goes_tb_c}°C</b></span>` : ''}
                   ${it.glm_rayos ? `<span>GLM: <b>${it.glm_rayos} rayos</b></span>` : ''}
-                  ${it.ac_pct !== undefined ? `<span>AC: <b>${it.ac_pct > 0 ? '+' : ''}${it.ac_pct}%</b></span>` : ''}
+                  ${acHtml}
                   <span>Ventana: <b>${it.ventana_utc}</b></span>
                 `
               : `
                   <span>Pico 3h: <b>${it.tp_3h_max_mm} mm</b></span>
                   <span>24h: <b>${it.tp_24h_mm} mm</b></span>
                   <span>48h: <b>${it.tp_48h_mm} mm</b></span>
+                  ${acHtml}
                   <span>Ventana: <b>${it.ventana_utc}</b></span>
                 `;
 
@@ -181,7 +194,7 @@ export function initAlertsUI() {
             const data = await loadAlerts();
             const metaEl = document.getElementById('alerts-meta');
             if (metaEl) {
-                metaEl.innerText = `Actualizado: ${data.updated_utc || '-'} | Modelo: ${data.modelo_base || '-'} | GOES: ${data.goes_latest_utc || '-'}`;
+                metaEl.innerText = `Modelo: ${data.modelo || (state.activeModel || 'ecmwf').toUpperCase()} (${data.modelo_base || '-'}) | Actualizado: ${data.updated_utc || '-'} | GOES: ${data.goes_latest_utc || '-'}`;
             }
             setActiveTab(currentTab);
         } catch (err) {
