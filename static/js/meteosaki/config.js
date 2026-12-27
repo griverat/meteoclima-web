@@ -25,7 +25,10 @@ export const lonEsteBorde = lonFin + (dx / 2.0);
 
 // Esta constante asume que Leaflet (L) se cargó globalmente en el HTML vía <script>
 export const limitesData = L.latLngBounds([[latSurBorde, lonOesteBorde], [latNorteBorde, lonEsteBorde]]);
-
+export const MODEL_REPOS = {
+    ecmwf: { data1: 'meteoclima-data1', data2: 'meteoclima-data2', modelDir: 'current_model1', label: 'ECMWF' },
+    gfs:   { data1: 'meteoclima-data4', data2: 'meteoclima-data5', modelDir: 'current_model_2', label: 'GFS' },
+};
 // ==========================================
 // 3. DICCIONARIOS ESTÁTICOS
 // ==========================================
@@ -57,6 +60,7 @@ export const state = {
     // Autenticación y Criptografía
     cryptoKey: null,
     fechaActual: "",
+    activeModel: "ecmwf", // 'ecmwf' | 'gfs'
 
     // Configuración y Capas del Mapa
     isWindActive: true,

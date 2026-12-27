@@ -1,5 +1,5 @@
 import {
-    state, escalas, traductorSuperficie
+    state, escalas, traductorSuperficie, MODEL_REPOS
 } from './config.js';
 import { descifrar } from './cripto.js';
 import { crearCapaViento } from './viento.js';
@@ -23,7 +23,7 @@ function setChunkCache(key, data) {
     if (chunkCache.size > MAX_CACHE_CHUNKS) {
         // Expulsar la más antigua, salvo la topografía estática 'z'
         for (const oldestKey of chunkCache.keys()) {
-            if (oldestKey === 'z_static') continue;
+            if (oldestKey.endsWith('_z_static')) continue;
             chunkCache.delete(oldestKey);
             break;
         }
@@ -77,9 +77,10 @@ function ubicarCapa(variableBase, timeIdx, levelIdx) {
         indexNivelZarr = null;
     }
 
+    const modelo = state.activeModel || 'ecmwf';
     const cacheKey = (variableReal === 'z')
-        ? 'z_static'
-        : `${variableReal}_${timeIdx}_${indexNivelZarr ?? 'sfc'}`;
+        ? `${modelo}_z_static`
+        : `${modelo}_${variableReal}_${timeIdx}_${indexNivelZarr ?? 'sfc'}`;
     return { variableReal, indexNivelZarr, cacheKey };
 }
 
@@ -91,6 +92,8 @@ function aGramosPorKilo(datos) {
 
 export async function descargarCapa(variableBase, timeIdx, levelIdx = null, prioridad = 'auto') {
     const { variableReal, indexNivelZarr, cacheKey } = ubicarCapa(variableBase, timeIdx, levelIdx);
+    const modelo = state.activeModel || 'ecmwf';
+    const key = state.keys?.[modelo] || state.cryptoKey;
 
     // 1. Acierto en caché RAM (0 ms)
     if (chunkCache.has(cacheKey)) {
@@ -106,63 +109,65 @@ export async function descargarCapa(variableBase, timeIdx, levelIdx = null, prio
         return inFlightRequests.get(cacheKey);
     }
 
-    let repoName = escalas[variableReal] ? escalas[variableReal].repo : 'data1';
-    let repoUrl = (repoName === 'data2') ? 'meteoclima-data2' : 'meteoclima-data1';
+    const repos = MODEL_REPOS[modelo] || MODEL_REPOS.ecmwf;
+    const repoKey = escalas[variableReal] ? escalas[variableReal].repo : 'data1';
+    const repoUrl = repos[repoKey] || repos.data1;
+
     let chunkPath = (indexNivelZarr !== null) ? `c/${timeIdx}/${indexNivelZarr}/0/0` : `c/${timeIdx}/0/0`;
     if (variableReal === 'z') chunkPath = `c/0/0`;
 
-    const url = `https://raw.githubusercontent.com/okasakibot/${repoUrl}/main/current_model1/${variableReal}/${chunkPath}`;
+    const url = `https://raw.githubusercontent.com/okasakibot/${repoUrl}/main/${repos.modelDir}/${variableReal}/${chunkPath}`;
 
     const promise = (async () => {
-        try {
-            const disco = await abrirCacheDisco();
-            let rawBuffer = null;
+      try {
+          const disco = await abrirCacheDisco();
+          let rawBuffer = null;
 
-            const guardada = await disco?.cache.match(url).catch(() => null);
-            if (guardada) {
-                // Si no se puede descifrar (cambió la llave), se descarga de nuevo
-                rawBuffer = await guardada.arrayBuffer()
-                    .then((b) => descifrar(b, state.cryptoKey)).catch(() => null);
-            }
+          const guardada = await disco?.cache.match(url).catch(() => null);
+          if (guardada) {
+              // Si no se puede descifrar (cambió la llave), se descarga de nuevo
+              rawBuffer = await guardada.arrayBuffer()
+                  .then((b) => descifrar(b, key)).catch(() => null);
+          }
 
-            if (!rawBuffer) {
-                const response = await fetch(url, { priority: prioridad });
-                if (!response.ok) {
-                    if (response.status === 404) sinDatos.add(cacheKey);
-                    return null;
-                }
+          if (!rawBuffer) {
+              const response = await fetch(url, { priority: prioridad });
+              if (!response.ok) {
+                  if (response.status === 404) sinDatos.add(cacheKey);
+                  return null;
+              }
 
-                const encryptedBuffer = await response.arrayBuffer();
-                if (encryptedBuffer.byteLength <= 12) return null;
+              const encryptedBuffer = await response.arrayBuffer();
+              if (encryptedBuffer.byteLength <= 12) return null;
 
-                try {
-                    rawBuffer = await descifrar(encryptedBuffer, state.cryptoKey);
-                    if (disco && (guardada || disco.total < MAX_CACHE_DISCO)) {
-                        if (!guardada) disco.total++;
-                        disco.cache.put(url, new Response(encryptedBuffer)).catch(() => {});
-                    }
-                } catch {
-                    rawBuffer = encryptedBuffer;
-                }
-            }
+              try {
+                  rawBuffer = await descifrar(encryptedBuffer, key);
+                  if (disco && (guardada || disco.total < MAX_CACHE_DISCO)) {
+                      if (!guardada) disco.total++;
+                      disco.cache.put(url, new Response(encryptedBuffer)).catch(() => {});
+                  }
+              } catch {
+                  rawBuffer = encryptedBuffer;
+              }
+          }
 
-            const finalBuffer = await decompressIfGzip(rawBuffer);
-            const result = new Float32Array(finalBuffer);
-            if (variableReal === 'q' || variableReal === 'q2m') aGramosPorKilo(result);
+          const finalBuffer = await decompressIfGzip(rawBuffer);
+          const result = new Float32Array(finalBuffer);
+          if (variableReal === 'q' || variableReal === 'q2m') aGramosPorKilo(result);
 
-            setChunkCache(cacheKey, result);
-            return result;
-        } catch (netErr) {
-            if (netErr instanceof RangeError) sinDatos.add(cacheKey); // Contenido que no es una grilla
-            console.error(`[Error de Red] en ${variableReal}:`, netErr);
-            return null;
-        } finally {
-            inFlightRequests.delete(cacheKey);
-        }
-    })();
+          setChunkCache(cacheKey, result);
+          return result;
+      } catch (netErr) {
+          if (netErr instanceof RangeError) sinDatos.add(cacheKey); // Contenido que no es una grilla
+          console.error(`[Error de Red] en ${variableReal}:`, netErr);
+          return null;
+      } finally {
+          inFlightRequests.delete(cacheKey);
+      }
+  })();
 
-    inFlightRequests.set(cacheKey, promise);
-    return promise;
+  inFlightRequests.set(cacheKey, promise);
+  return promise;
 }
 
 // ------------------------------------------

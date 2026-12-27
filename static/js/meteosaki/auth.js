@@ -82,27 +82,28 @@ export function initAuth() {
                 }
 
                 const data = docSnap.data();
-                state.fechaActual = data.fecha_disponible;
+                const fechaEcmwf = data.fecha_disponible_ecmwf || data.fecha_disponible;
+                const fechaGfs   = data.fecha_disponible_gfs || fechaEcmwf;
 
-                if (!state.fechaActual || state.fechaActual.length < 10) {
-                    throw new Error("El formato de fecha_disponible en Firestore es incorrecto. Debe incluir hora (%Y%m%d%H).");
+                if (!fechaEcmwf || fechaEcmwf.length < 10) {
+                    throw new Error("El formato de fecha_disponible_ecmwf en Firestore es incorrecto. Debe incluir hora (%Y%m%d%H).");
                 }
 
-                // Importar llaves criptográficas AES-GCM de todos los productos
-                const [kModel, kGoes, kAlertas, kReporte] = await Promise.all([
-                    importAesKey(data.llave_aes),
+                const [kEcmwf, kGfs, kGoes, kAlertas, kReporte] = await Promise.all([
+                    importAesKey(data.llave_aes_ecmwf || data.llave_aes),
+                    importAesKey(data.llave_aes_gfs),
                     importAesKey(data.llave_goes),
                     importAesKey(data.llave_alertas),
                     importAesKey(data.llave_reporte),
                 ]);
 
-                if (!kModel) {
-                    throw new Error("Falta llave_aes en metadatos_modelo/estado_actual.");
-                }
-
-                state.cryptoKey = kModel; // Compatibilidad con datos.js
+                state.fechas = { ecmwf: fechaEcmwf, gfs: fechaGfs };
+                state.fechaActual = fechaEcmwf;
+                state.cryptoKey = kEcmwf; // Compatibilidad
                 state.keys = {
-                    model: kModel,
+                    ecmwf: kEcmwf,
+                    gfs: kGfs,
+                    model: kEcmwf,
                     goes: kGoes,
                     alertas: kAlertas,
                     reporte: kReporte,

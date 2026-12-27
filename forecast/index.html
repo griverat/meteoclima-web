@@ -247,8 +247,12 @@
                 <span id="hover-text">📍 --.--, --.-- | --</span>
             </div>
 
-            <!-- 2. Variables y Nivel -->
+              <!-- 2. Modelo, Variables y Nivel -->
             <div class="flex items-center gap-1.5 shrink-0">
+                <select id="model-select" class="bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 font-bold text-blue-300 outline-none cursor-pointer hover:bg-slate-700 transition" title="Modelo Numérico">
+                      <option value="ecmwf" selected>ECMWF</option>
+                      <option value="gfs">GFS</option>
+                  </select>
                 <select id="var-select" class="w-[140px] bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 outline-none cursor-pointer hover:bg-slate-700 transition">
                     <option value="none">Ninguna (Solo Mapa/Sat)</option>
                     <optgroup label="Superficie">

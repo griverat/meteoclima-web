@@ -37,19 +37,20 @@ export function formatForecastDate(baseDateStr, addedHours) {
 export function actualizarTextosFecha(sliderVal) {
     const elDate = document.getElementById('top-date-text');
     const elTimeDisplay = document.getElementById('time-display');
+    const modelTag = (state.activeModel || 'ecmwf').toUpperCase();
 
     if (state.goesVar !== 'none' && state.syncedFrames.length > 0) {
         const idx = Math.max(0, Math.min(Number(sliderVal), state.syncedFrames.length - 1));
         const frame = state.syncedFrames[idx];
         if (frame) {
-            if (elDate) elDate.innerText = `🛰️ ${frame.tKey.replace('T', ' ')} UTC  |  Mod: +${frame.modelIdx * 3}h`;
+            if (elDate) elDate.innerText = `🛰️ ${frame.tKey.replace('T', ' ')} UTC  |  ${modelTag}: +${frame.modelIdx * 3}h`;
             if (elTimeDisplay) elTimeDisplay.innerText = `${frame.tKey.slice(11, 16)}Z`;
             return;
         }
     }
 
     const horasAgregadas = Number(sliderVal) * 3;
-    if (elDate) elDate.innerText = formatForecastDate(state.fechaActual, horasAgregadas);
+    if (elDate) elDate.innerText = `${modelTag} | ${formatForecastDate(state.fechaActual, horasAgregadas)}`;
     if (elTimeDisplay) elTimeDisplay.innerText = `+${horasAgregadas}h`;
 }
 
@@ -309,6 +310,14 @@ export function initUI() {
         let lbl = speed < 0.01 ? 'Lenta' : (speed > 0.03 ? 'Rápida' : 'Normal');
         if(document.getElementById('lbl-wind-speed-modal')) document.getElementById('lbl-wind-speed-modal').innerText = lbl;
         if (state.isWindActive && state.currentUArray && state.currentVArray) renderizarViento(state.currentUArray, state.currentVArray);
+    });
+
+    document.getElementById('model-select')?.addEventListener('change', (e) => {
+        detenerReproduccion();
+        state.activeModel = e.target.value;
+        state.fechaActual = state.fechas?.[state.activeModel] || state.fechaActual;
+        state.lastModelIdx = null;
+        actualizarMapa(true);
     });
 
     // Controladores de Variables y Niveles
