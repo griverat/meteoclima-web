@@ -11,6 +11,45 @@ import { iniciarCorte } from './corte.js';
 // ==========================================
 // 1. FORMATO DE FECHAS
 // ==========================================
+function resetearControlesPorDefecto() {
+    const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val;
+    };
+
+    // 1. Valores por defecto de los selectores y slider
+    setVal('model-select', 'ecmwf');
+    setVal('var-select', 'none'); // Ajusta si tu variable inicial es otra (ej. 'tp' o 'r')
+    setVal('level-select', 'surface');
+    setVal('sat-select', 'none');
+    setVal('time-slider', '0');
+
+    // 2. Sincronizar estado lógico en config.js
+    state.activeModel = 'ecmwf';
+    state.goesVar = 'none';
+    state.showGLM = false;
+    state.lastModelIdx = null;
+
+    // 3. Asegurar que el selector de niveles y los grupos estén habilitados/visibles
+    const levelSelect = document.getElementById('level-select');
+    const optgroupLevels = document.getElementById('optgroup-levels');
+    const optgroupSfc = document.getElementById('optgroup-sfc');
+    if (levelSelect) {
+        levelSelect.disabled = false;
+        levelSelect.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+    if (optgroupLevels) optgroupLevels.style.display = 'block';
+    if (optgroupSfc) optgroupSfc.style.display = 'block';
+
+    // 4. Resetear botón de Rayos GLM
+    const btnGlm = document.getElementById('btn-glm-toggle');
+    if (btnGlm) {
+        btnGlm.disabled = true;
+        btnGlm.innerText = '⚡ Rayos: OFF';
+        btnGlm.className = 'px-2 py-0.5 bg-slate-700 text-slate-300 rounded transition font-bold border border-slate-600 opacity-40 cursor-not-allowed';
+    }
+}
+
 export function formatForecastDate(baseDateStr, addedHours) {
     if (!baseDateStr) return `Cargando...`;
     let str = String(baseDateStr).replace(/\D/g, '');
@@ -250,6 +289,7 @@ async function reproducirGoes(slider, activa) {
 }
 
 export function initUI() {
+    resetearControlesPorDefecto();
     // Controles de Tiempo Generales
     const sliderTiempo = document.getElementById('time-slider');
     if (sliderTiempo) {

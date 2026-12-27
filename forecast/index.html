@@ -188,7 +188,7 @@
     <div id="modal-corte" class="hidden fixed inset-0 bg-black/75 z-[10000] flex items-center justify-center md:p-4">
         <div style="color-scheme:dark" class="bg-slate-900 text-slate-200 w-full h-full md:max-w-6xl md:h-[88vh] md:rounded-xl md:border md:border-slate-700 shadow-2xl flex flex-col overflow-hidden text-xs">
             <div class="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-700">
-                <select id="corte-tipo" aria-label="Tipo de corte" class="appearance-none text-center md:text-left flex-1 md:flex-none min-w-0 bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-sm font-bold text-white outline-none focus:border-purple-400"></select>
+                <select id="corte-tipo" autocomplete="off" aria-label="Tipo de corte" class="appearance-none text-center md:text-left flex-1 md:flex-none min-w-0 bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-sm font-bold text-white outline-none focus:border-purple-400"></select>
                 <button id="btn-corte-ajustes" class="md:hidden px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Ajustes">⚙️</button>
                 <button id="btn-corte-imagen" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Descargar imagen">⬇ <span class="hidden md:inline">Imagen</span></button>
                 <button id="btn-corte-cerrar" class="md:order-last px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Cerrar (Esc)">✕</button>
@@ -196,7 +196,7 @@
                     <button id="btn-corte-time-prev" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Hora anterior (←)">&lsaquo;</button>
                     <button id="btn-corte-play" class="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded font-bold transition" title="Reproducir (espacio)">▶</button>
                     <button id="btn-corte-time-next" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold transition" title="Hora siguiente (→)">&rsaquo;</button>
-                    <input type="range" id="corte-time-slider" min="0" max="40" value="0" aria-label="Hora del pronóstico" class="flex-1 min-w-0 cursor-pointer accent-purple-500">
+                    <input type="range" id="corte-time-slider" autocomplete="off" min="0" max="40" value="0" aria-label="Hora del pronóstico" class="flex-1 min-w-0 cursor-pointer accent-purple-500">
                     <span id="corte-time-display-date" class="font-mono font-bold text-white whitespace-nowrap">Cargando...</span>
                     <span id="corte-time-display-offset" class="font-mono text-purple-300 w-10 text-right">+0h</span>
                 </div>
@@ -213,7 +213,7 @@
                     <span id="corte-largo" class="text-slate-400 ml-1"></span>
                 </div>
                 <label class="flex items-center gap-1.5">Viento
-                    <select id="corte-viento" class="appearance-none bg-slate-800 border border-slate-600 rounded px-1.5 py-1 text-white outline-none">
+                    <select id="corte-viento" autocomplete="off" class="appearance-none bg-slate-800 border border-slate-600 rounded px-1.5 py-1 text-white outline-none">
                         <option value="barbas">Barbas</option><option value="estelas">Estelas</option><option value="nada">Ocultar</option>
                     </select>
                 </label>
@@ -248,67 +248,67 @@
             </div>
 
               <!-- 2. Modelo, Variables y Nivel -->
-            <div class="flex items-center gap-1.5 shrink-0">
-                <select id="model-select" class="bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 font-bold text-blue-300 outline-none cursor-pointer hover:bg-slate-700 transition" title="Modelo Numérico">
-                      <option value="ecmwf" selected>ECMWF</option>
-                      <option value="gfs">GFS</option>
-                  </select>
-                <select id="var-select" class="w-[140px] bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 outline-none cursor-pointer hover:bg-slate-700 transition">
-                    <option value="none">Ninguna (Solo Mapa/Sat)</option>
-                    <optgroup label="Superficie">
-                        <option value="t2m">Temperatura a 2m (t2m)</option>
-                        <option value="tp">Precipitación Total (tp)</option>
-                        <option value="msl">Presión Nivel del Mar (msl)</option>
-                    </optgroup>
-                    <optgroup label="Variables 3D">
-                        <option value="vo">Vorticidad relativa (vo)</option>
-                        <option value="d">Divergencia (d)</option>
-                        <option value="conv_q">Conv. Humedad (conv_q)</option>
-                        <option value="adv_q">Adv. Humedad (adv_q)</option>
-                        <option value="adv_t">Adv. Temperatura (adv_t)</option>
-                        <option value="w" selected>Velocidad del Viento</option>
-                        <option value="r">Humedad Relativa (r)</option>
-                        <option value="q">Humedad Específica (q)</option>
-                    </optgroup>
-                </select>
-
-                <div class="flex items-center gap-1">
-                    <span class="text-slate-400">Nivel:</span>
-                    <select id="level-select" class="w-[78px] bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 outline-none cursor-pointer hover:bg-slate-700 transition">
-                        <optgroup id="optgroup-levels" label="Presión">
-                            <option value="9">200 hPa</option>
-                            <option value="8">250 hPa</option>
-                            <option value="7">300 hPa</option>
-                            <option value="6">400 hPa</option>
-                            <option value="5">500 hPa</option>
-                            <option value="4">600 hPa</option>
-                            <option value="3">700 hPa</option>
-                            <option value="2">850 hPa</option>
-                            <option value="1">925 hPa</option>
-                        </optgroup>
-                        <optgroup id="optgroup-sfc" label="Superficie">
-                            <option value="surface" selected>SFC</option>
-                        </optgroup>
+              <div class="flex items-center gap-1.5 shrink-0">
+                  <select id="model-select" autocomplete="off" class="bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 font-bold text-blue-300 outline-none cursor-pointer hover:bg-slate-700 transition" title="Modelo Numérico">
+                        <option value="ecmwf" selected>ECMWF</option>
+                        <option value="gfs">GFS</option>
                     </select>
-                </div>
-            </div>
+                  <select id="var-select" autocomplete="off" class="w-[140px] bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 outline-none cursor-pointer hover:bg-slate-700 transition">
+                      <option value="none">Ninguna (Solo Mapa/Sat)</option>
+                      <optgroup label="Superficie">
+                          <option value="t2m">Temperatura a 2m (t2m)</option>
+                          <option value="tp">Precipitación Total (tp)</option>
+                          <option value="msl">Presión Nivel del Mar (msl)</option>
+                      </optgroup>
+                      <optgroup label="Variables 3D">
+                          <option value="vo">Vorticidad relativa (vo)</option>
+                          <option value="d">Divergencia (d)</option>
+                          <option value="conv_q">Conv. Humedad (conv_q)</option>
+                          <option value="adv_q">Adv. Humedad (adv_q)</option>
+                          <option value="adv_t">Adv. Temperatura (adv_t)</option>
+                          <option value="w" selected>Velocidad del Viento</option>
+                          <option value="r">Humedad Relativa (r)</option>
+                          <option value="q">Humedad Específica (q)</option>
+                      </optgroup>
+                  </select>
 
-            <!-- 3. Slider de Tiempo (absorbe todo el espacio libre) -->
-            <div class="flex items-center gap-1 bg-slate-800 px-2 py-0.5 rounded border border-slate-600 flex-1 min-w-[180px]">
-                <button id="btn-play" class="px-1.5 text-blue-400 hover:text-white font-bold text-sm leading-none" title="Reproducir" aria-label="Reproducir">▶</button>
-                <button id="btn-time-prev" class="px-1.5 text-slate-300 hover:text-white font-bold text-sm leading-none">&lsaquo;</button>
-                <input type="range" id="time-slider" min="0" max="40" value="0" class="w-full cursor-pointer accent-blue-500">
-                <button id="btn-time-next" class="px-1.5 text-slate-300 hover:text-white font-bold text-sm leading-none">&rsaquo;</button>
-                <span id="time-display" class="font-bold text-blue-400 w-11 text-right ml-1 shrink-0">+0h</span>
-            </div>
+                  <div class="flex items-center gap-1">
+                      <span class="text-slate-400">Nivel:</span>
+                      <select id="level-select" autocomplete="off" class="w-[78px] bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 outline-none cursor-pointer hover:bg-slate-700 transition">
+                          <optgroup id="optgroup-levels" label="Presión">
+                              <option value="9">200 hPa</option>
+                              <option value="8">250 hPa</option>
+                              <option value="7">300 hPa</option>
+                              <option value="6">400 hPa</option>
+                              <option value="5">500 hPa</option>
+                              <option value="4">600 hPa</option>
+                              <option value="3">700 hPa</option>
+                              <option value="2">850 hPa</option>
+                              <option value="1">925 hPa</option>
+                          </optgroup>
+                          <optgroup id="optgroup-sfc" label="Superficie">
+                              <option value="surface" selected>SFC</option>
+                          </optgroup>
+                      </select>
+                  </div>
+              </div>
 
-            <!-- 4. Controles Satélite, Rayos, Ríos y Acciones (en móvil se desliza hacia los lados) -->
-            <div class="flex items-center gap-1.5 max-w-full overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
-                <select id="sat-select" class="bg-slate-800 border border-violet-500/70 rounded px-1.5 py-0.5 text-violet-200 font-bold outline-none cursor-pointer hover:bg-slate-700 transition" title="Capa Satelital GOES-19">
-                    <option value="none" selected>🛰️ Sat: OFF</option>
-                    <option value="ir">🛰️ IR (C13)</option>
-                    <option value="wv">🛰️ WV (C09)</option>
-                </select>
+              <!-- 3. Slider de Tiempo (absorbe todo el espacio libre) -->
+              <div class="flex items-center gap-1 bg-slate-800 px-2 py-0.5 rounded border border-slate-600 flex-1 min-w-[180px]">
+                  <button id="btn-play" class="px-1.5 text-blue-400 hover:text-white font-bold text-sm leading-none" title="Reproducir" aria-label="Reproducir">▶</button>
+                  <button id="btn-time-prev" class="px-1.5 text-slate-300 hover:text-white font-bold text-sm leading-none">&lsaquo;</button>
+                  <input type="range" id="time-slider" autocomplete="off" min="0" max="40" value="0" class="w-full cursor-pointer accent-blue-500">
+                  <button id="btn-time-next" class="px-1.5 text-slate-300 hover:text-white font-bold text-sm leading-none">&rsaquo;</button>
+                  <span id="time-display" class="font-bold text-blue-400 w-11 text-right ml-1 shrink-0">+0h</span>
+              </div>
+
+              <!-- 4. Controles Satélite, Rayos, Ríos y Acciones (en móvil se desliza hacia los lados) -->
+              <div class="flex items-center gap-1.5 max-w-full overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
+                  <select id="sat-select" autocomplete="off" class="bg-slate-800 border border-violet-500/70 rounded px-1.5 py-0.5 text-violet-200 font-bold outline-none cursor-pointer hover:bg-slate-700 transition" title="Capa Satelital GOES-19">
+                      <option value="none" selected>🛰️ Sat: OFF</option>
+                      <option value="ir">🛰️ IR (C13)</option>
+                      <option value="wv">🛰️ WV (C09)</option>
+                  </select>
                 <button id="btn-glm-toggle" disabled class="px-2 py-0.5 bg-slate-700 text-slate-300 rounded transition font-bold border border-slate-600 opacity-40 cursor-not-allowed" title="Habilitado al activar GOES">⚡ Rayos: OFF</button>
                 <button id="btn-rivers-toggle" class="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500">🌊 Ríos: OFF</button>
                 <button id="btn-roads-toggle" class="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500">🛣️ Vías: OFF</button>
@@ -354,7 +354,7 @@
               <!-- Estilo del Mapa Base -->
               <div>
                   <label class="block font-bold mb-1 text-slate-300">Mapa Base:</label>
-                  <select id="config-basemap" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none">
+                  <select id="config-basemap" autocomplete="off" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none">
                       <option value="satellite1" selected>Esri Only Satellite</option>
                       <option value="osm">OpenStreetMap Light</option>
                       <option value="dark">Esri Dark Map</option>
@@ -366,7 +366,7 @@
                 <!-- Paleta de Colores (Humedad) -->
                 <div>
                     <label class="block font-bold mb-1 text-slate-300">Paleta:</label>
-                    <select id="config-colormap-r" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none">
+                    <select id="config-colormap-r" autocomplete="off" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none">
                         <option value="discrete">Continua para HR</option>
                         <option value="continuous">Continua (Jet Original)</option>
                         <option value="viridis">Continua (Viridis)</option>
@@ -446,13 +446,13 @@
                   </div>
 
                   <div class="flex items-center gap-2">
-                      <select id="filter-alert-level" class="bg-slate-900 border border-slate-600 rounded px-2 py-1 text-[11px] outline-none">
+                      <select id="filter-alert-level" autocomplete="off" class="bg-slate-900 border border-slate-600 rounded px-2 py-1 text-[11px] outline-none">
                           <option value="all">Nivel: Todos</option>
                           <option value="rojo">🔴 Solo Rojo</option>
                           <option value="naranja">🟠 Solo Naranja</option>
                           <option value="amarillo">🟡 Solo Amarillo</option>
                       </select>
-                      <select id="filter-alert-horizon" class="bg-slate-900 border border-slate-600 rounded px-2 py-1 text-[11px] outline-none">
+                      <select id="filter-alert-horizon" autocomplete="off" class="bg-slate-900 border border-slate-600 rounded px-2 py-1 text-[11px] outline-none">
                           <option value="all">Horizonte: Todos</option>
                           <option value="nowcast">⚡ Nowcast (0-3h)</option>
                           <option value="pronostico">🌧️ Pronóstico (3-72h)</option>

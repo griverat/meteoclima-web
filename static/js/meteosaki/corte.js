@@ -182,7 +182,8 @@ const vacias = (capa, l) => VECINOS.slice(0, capa === 'w' ? 1 : VECINOS.length).
 
 // Camino rápido: solo las teselas que toca el corte, con todas las variables a la vez (~0.1 MB por hora)
 async function muestrearTeselas(t, prioridad) {
-    const m = await abrirTeselas();
+    return false; // Desactivado temporalmente (sin cortes/ publicado)
+    /* const m = await abrirTeselas();
     if (!m) return false;
     const l = linea, destino = muestras;
     try {
@@ -200,7 +201,7 @@ async function muestrearTeselas(t, prioridad) {
     } catch (e) {
         descartarTeselas(e);
         return false;
-    }
+    } */
 }
 
 async function muestrear(capa, t, prioridad, alAvanzar) {
@@ -912,7 +913,8 @@ async function mostrarPaso(t) {
     dibujar();
     mostrarLectura();
     // Los pasos vecinos quedan listos para avanzar sin espera
-    const rapido = await abrirTeselas();
+    // const rapido = await abrirTeselas();
+    const rapido = false;
     if (mio !== turno) return true;
     const adelante = rapido ? (reproduciendo ? 8 : 3) : (reproduciendo ? 2 : 1);
     const siguientes = Array.from({ length: adelante }, (_, i) => t + 1 + i);
@@ -1022,10 +1024,11 @@ function iniciarTrazo() {
     // Los datos de la hora en pantalla se van pidiendo mientras se traza
     const t = pasoDelMapa();
     descargarCapa('z', t);
-    abrirTeselas().then((m) => {
-        if (m) leerIndice(m, t).catch(() => {});
-        else for (const c of capasNecesarias()) NIVELES.forEach((_, k) => descargarCapa(c, t, k, 'low'));
-    });
+    // abrirTeselas().then((m) => {
+    //     if (m) leerIndice(m, t).catch(() => {});
+    //     else for (const c of capasNecesarias()) NIVELES.forEach((_, k) => descargarCapa(c, t, k, 'low'));
+    // });
+    for (const c of capasNecesarias()) NIVELES.forEach((_, k) => descargarCapa(c, t, k, 'low'));
 }
 
 function terminarTrazo() {
