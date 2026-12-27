@@ -1076,6 +1076,13 @@ function abrir(p, q, horaDelMapa = false) {
     mostrarPaso(horaDelMapa || estabaCerrado ? pasoDelMapa() : paso);
 }
 
+function limpiarLinea() {
+    enMapa.clearLayers();
+    map.removeLayer(enMapa);
+    linea = null;
+    inicioTrazo = arrastre = null;
+}
+
 function cerrar() {
     pausar();
     clearTimeout(esperaReproduccion);
@@ -1084,6 +1091,7 @@ function cerrar() {
     cursor = null;
     mostrarLectura();
     aviso(null);
+    limpiarLinea();
     $('modal-corte').classList.add('hidden');
 }
 
