@@ -99,11 +99,13 @@ export function obtenerRangoEscala(variable, levelIdx) {
     }
     const hpa = NIVELES_PRESION[Number(levelIdx)];
     const rango = escalasPorNivel[variable][hpa];
-
+    return rango ? { min: rango[0], max: rango[1] } : { min: base.min, max: base.max };
+}
 
 export const traductorSuperficie = {
     'r': 'r2m', 'q': 'q2m', 'u': 'u10', 'v': 'v10'
 };
+
 
 // ==========================================
 // 4. ESTADO GLOBAL DINÁMICO (MUTEABLE)
