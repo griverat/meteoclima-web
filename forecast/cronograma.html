@@ -24,7 +24,7 @@
 
         <!-- Encabezado de la página -->
         <div class="bg-blue-900 text-white p-6 md:p-10 text-center">
-            <h1 class="text-3xl md:text-4xl font-bold tracking-tight mb-2">Cronograma de Pronósticos</h1>
+            <h1 class="text-3xl md:text-4xl font-bold tracking-tight mb-2">Cronograma de Pronósticos y Monitoreo</h1>
             <p class="text-blue-200 text-lg">Meteoclima - Actualización Automática a 30 Días</p>
         </div>
 
@@ -53,23 +53,43 @@
                 </div>
             </div>
 
-            <!-- Widget de selección de días laborables -->
-            <div class="mb-6 bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
-                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                    <div>
-                        <h2 class="text-base font-bold text-gray-700">📅 Días de generación de productos Meteoclima</h2>
-                        <p class="text-xs text-gray-500">Selecciona los días activos. El cronograma se recalcula y sincroniza automáticamente.</p>
+            <!-- Widget de selección de días laborables y tamaño de grupos -->
+            <div class="mb-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div class="lg:col-span-2 bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
+                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                        <div>
+                            <h2 class="text-base font-bold text-gray-700">📅 Días de generación de productos Meteoclima</h2>
+                            <p class="text-xs text-gray-500">Por defecto activo de Lunes a Domingo. Se recalcula y sincroniza automáticamente.</p>
+                        </div>
+                        <div id="selector-dias-semana" class="flex flex-wrap gap-2">
+                            <!-- Casillas generadas por JS -->
+                        </div>
                     </div>
-                    <div id="selector-dias-semana" class="flex flex-wrap gap-2">
-                        <!-- Casillas generadas por JS -->
-                    </div>
+                    <p id="dias-error" class="text-red-500 text-xs hidden mt-2"></p>
                 </div>
-                <p id="dias-error" class="text-red-500 text-xs hidden mt-2"></p>
+
+                <!-- Selector de tamaño de grupo -->
+                <div class="bg-white p-4 rounded-lg border border-gray-200 shadow-sm flex flex-col justify-center">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-base font-bold text-gray-700">🔢 Tamaño de grupo</h2>
+                            <p class="text-xs text-gray-500">Personas por actividad (por defecto: 2).</p>
+                        </div>
+                        <select id="selector-tamano-grupo" autocomplete="off" onchange="cambiarTamanoGrupo(this.value)" class="p-2 border border-gray-300 rounded-lg bg-gray-50 font-semibold text-blue-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer">
+                            <option value="1">1 persona</option>
+                            <option value="2" selected>2 personas (Pares)</option>
+                            <option value="3">3 personas</option>
+                            <option value="4">4 personas</option>
+                            <option value="5">5 personas</option>
+                        </select>
+                    </div>
+                    <p id="grupo-error" class="text-red-500 text-xs hidden mt-2"></p>
+                </div>
             </div>
 
             <!-- Botón de emergencia -->
             <div class="mb-6 flex justify-end">
-                <button onclick="forzarRebalanceo()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 font-medium shadow-sm transition-colors text-sm flex items-center">
+                <button onclick="forzarRebalanceo(event)" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 font-medium shadow-sm transition-colors text-sm flex items-center">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
@@ -83,8 +103,8 @@
                     <thead class="bg-gray-50">
                         <tr>
                             <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Fecha</th>
-                            <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Grupo Responsable</th>
-                            <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Actividad y Verificación</th>
+                            <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Grupos Responsables</th>
+                            <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Actividades Diarias</th>
                         </tr>
                     </thead>
                     <tbody id="tabla-body" class="bg-white divide-y divide-gray-200">
@@ -139,12 +159,11 @@
     <!-- =========== SCRIPT PRINCIPAL DE LA APP =========== -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // --- 1. CONFIGURACIÓN DE BASE DE DATOS GLOBAL (NUBE) ---
         const appId = (window.APP_CONFIG && window.APP_CONFIG.appId) ? window.APP_CONFIG.appId : (typeof __app_id !== 'undefined' ? __app_id : 'meteoclima-cronograma');
-
         let configObj = window.APP_CONFIG ? window.APP_CONFIG.firebaseConfig : null;
 
         // --- GESTIÓN DE ESTADO ---
@@ -163,13 +182,16 @@
             { id: 6, label: "Sáb" },
             { id: 0, label: "Dom" },
         ];
-        const defaultDiasLaborables = [1, 2, 3, 4, 5]; // Lunes a Viernes por defecto
+        // Lunes a Domingo por defecto
+        const defaultDiasLaborables = [1, 2, 3, 4, 5, 6, 0];
+        const defaultTamanoGrupo = 2;
 
         // Cargamos caché local primero para renderizar de inmediato
         let personas = JSON.parse(localStorage.getItem('meteoclima_personas')) || defaultPersonas;
         let overrides = JSON.parse(localStorage.getItem('meteoclima_overrides') || '{}');
         let randomSeedOffset = parseInt(localStorage.getItem('meteoclima_seed')) || 0;
         let diasLaborables = JSON.parse(localStorage.getItem('meteoclima_dias_laborables')) || defaultDiasLaborables;
+        let tamanoGrupo = parseInt(localStorage.getItem('meteoclima_tamano_grupo')) || defaultTamanoGrupo;
         let asignaciones = {};
 
         let db, auth, docRef;
@@ -205,14 +227,19 @@
                     if (Array.isArray(data.diasLaborables) && data.diasLaborables.length > 0) {
                         diasLaborables = data.diasLaborables;
                     }
+                    if (data.tamanoGrupo && Number.isInteger(Number(data.tamanoGrupo)) && Number(data.tamanoGrupo) >= 1) {
+                        tamanoGrupo = Number(data.tamanoGrupo);
+                    }
 
                     localStorage.setItem('meteoclima_personas', JSON.stringify(personas));
                     localStorage.setItem('meteoclima_overrides', JSON.stringify(overrides));
                     localStorage.setItem('meteoclima_seed', randomSeedOffset.toString());
                     localStorage.setItem('meteoclima_dias_laborables', JSON.stringify(diasLaborables));
+                    localStorage.setItem('meteoclima_tamano_grupo', tamanoGrupo.toString());
 
                     renderizarListaEquipo();
                     renderizarDiasLaborables();
+                    sincronizarSelectorGrupo();
                     renderizarCronograma();
                 } else {
                     guardarEnNube();
@@ -227,6 +254,7 @@
             localStorage.setItem('meteoclima_overrides', JSON.stringify(overrides));
             localStorage.setItem('meteoclima_seed', randomSeedOffset.toString());
             localStorage.setItem('meteoclima_dias_laborables', JSON.stringify(diasLaborables));
+            localStorage.setItem('meteoclima_tamano_grupo', tamanoGrupo.toString());
 
             if (isCloudReady && auth.currentUser) {
                 try {
@@ -234,7 +262,8 @@
                         personas,
                         overrides,
                         randomSeed: randomSeedOffset,
-                        diasLaborables
+                        diasLaborables,
+                        tamanoGrupo
                     });
                 } catch (error) {
                     console.error("Error guardando en la Nube:", error);
@@ -242,7 +271,13 @@
             }
             renderizarListaEquipo();
             renderizarDiasLaborables();
+            sincronizarSelectorGrupo();
             renderizarCronograma();
+        }
+
+        function sincronizarSelectorGrupo() {
+            const sel = document.getElementById('selector-tamano-grupo');
+            if (sel) sel.value = String(tamanoGrupo);
         }
 
         // --- LÓGICA DE SIMULACIÓN Y BALANCEO ---
@@ -250,7 +285,7 @@
         function hashString(str, seed, day) {
             let h = 0xdeadbeef;
             let s = str + seed + day;
-            for(let i = 0; i < s.length; i++)
+            for (let i = 0; i < s.length; i++)
                 h = Math.imul(h ^ s.charCodeAt(i), 2654435761);
             return (h ^ h >>> 16);
         }
@@ -263,7 +298,7 @@
                 estado[p] = {
                     count: 0,
                     lastWorked: -999,
-                    roles: { verificacion: 0, pronostico: 0, video: 0 }
+                    roles: { pronostico: 0, monitoreo: 0, reporte: 0 }
                 };
             });
 
@@ -274,9 +309,9 @@
                 let trabajadoresAyer = [];
                 if (day > 0 && asignaciones[day - 1]) {
                     let a = asignaciones[day - 1];
-                    if (a.verificacion) trabajadoresAyer.push(...a.verificacion);
                     if (a.pronostico) trabajadoresAyer.push(...a.pronostico);
-                    if (a.video) trabajadoresAyer.push(...a.video);
+                    if (a.monitoreo) trabajadoresAyer.push(...a.monitoreo);
+                    if (a.reporte) trabajadoresAyer.push(...a.reporte);
                 }
 
                 candidatos.sort((a, b) => {
@@ -297,14 +332,14 @@
                     return hashString(a, randomSeedOffset, day) - hashString(b, randomSeedOffset, day);
                 });
 
-                while(picked.length < n && candidatos.length > 0) {
+                while (picked.length < n && candidatos.length > 0) {
                     picked.push(candidatos.shift());
                 }
 
                 if (picked.length < n) {
                     let fallback = personas.filter(p => !picked.includes(p));
                     fallback.sort((a, b) => (day - estado[b].lastWorked) - (day - estado[a].lastWorked));
-                    while(picked.length < n && fallback.length > 0) {
+                    while (picked.length < n && fallback.length > 0) {
                         picked.push(fallback.shift());
                     }
                 }
@@ -324,34 +359,31 @@
                 dateCalc.setDate(dateCalc.getDate() + d);
                 let dayOfWeek = dateCalc.getDay();
 
-                // Si el día de la semana no está habilitado, no se asignan turnos
                 if (!diasLaborables.includes(dayOfWeek)) {
                     asignaciones[d] = null;
                     continue;
                 }
 
-                if (overrides[d]) {
+                // Solo aplicar override si coincide con el nuevo esquema de 3 actividades
+                if (overrides[d] && overrides[d].pronostico && overrides[d].monitoreo && overrides[d].reporte) {
                     asignaciones[d] = overrides[d];
-
-                    let roles = ["verificacion", "pronostico", "video"];
-                    roles.forEach(r => {
-                        if (overrides[d][r]) {
-                            overrides[d][r].forEach(p => {
-                                if (estado[p]) {
-                                    estado[p].count++;
-                                    estado[p].lastWorked = d;
-                                    estado[p].roles[r]++;
-                                }
-                            });
-                        }
+                    ["pronostico", "monitoreo", "reporte"].forEach(r => {
+                        overrides[d][r].forEach(p => {
+                            if (estado[p]) {
+                                estado[p].count++;
+                                estado[p].lastWorked = d;
+                                estado[p].roles[r]++;
+                            }
+                        });
                     });
                 } else {
-                    let asignacionDia = { verificacion: null, pronostico: null, video: null };
+                    let asignacionDia = { pronostico: null, monitoreo: null, reporte: null };
                     let ocupadosHoy = [];
 
                     let ordenRoles = [
-                        { nombre: "verificacion", n: 3 },
-                        { nombre: "pronostico", n: 3 }
+                        { nombre: "pronostico", n: tamanoGrupo },
+                        { nombre: "monitoreo", n: tamanoGrupo },
+                        { nombre: "reporte", n: tamanoGrupo }
                     ];
 
                     let shift = d % ordenRoles.length;
@@ -362,19 +394,29 @@
                         ocupadosHoy.push(...asignacionDia[rolObj.nombre]);
                     });
 
-                    if (dayOfWeek === 1) {
-                        let force = [];
-                        if (personas.includes("Lourdes") && !ocupadosHoy.includes("Lourdes")) force.push("Lourdes");
-                        if (personas.includes("Valeria") && !ocupadosHoy.includes("Valeria")) force.push("Valeria");
-                        asignacionDia.video = pickPeople(3, d, "video", ocupadosHoy, force);
-                    }
-
                     asignaciones[d] = asignacionDia;
                 }
             }
         }
 
         // --- EXPOSICIÓN DE FUNCIONES GLOBALES ---
+        window.cambiarTamanoGrupo = function(nuevoValor) {
+            const val = parseInt(nuevoValor);
+            const errorMsg = document.getElementById('grupo-error');
+            if (isNaN(val) || val < 1) return;
+
+            if (personas.length < val * 3) {
+                errorMsg.innerText = `Se necesitan al menos ${val * 3} integrantes para formar 3 grupos de ${val} personas sin repetir el mismo día (actualmente hay ${personas.length}).`;
+                errorMsg.classList.remove('hidden');
+                sincronizarSelectorGrupo();
+                return;
+            }
+
+            errorMsg.classList.add('hidden');
+            tamanoGrupo = val;
+            guardarEnNube();
+        }
+
         window.renderizarDiasLaborables = function() {
             const contenedor = document.getElementById('selector-dias-semana');
             if (!contenedor) return;
@@ -399,7 +441,7 @@
                 if (diasLaborables.length <= 1) {
                     errorMsg.innerText = "Debe quedar al menos un día laborable seleccionado.";
                     errorMsg.classList.remove('hidden');
-                    renderizarDiasLaborables(); // Restaura el checkbox
+                    renderizarDiasLaborables();
                     return;
                 }
                 diasLaborables = diasLaborables.filter(d => d !== diaId);
@@ -412,7 +454,7 @@
 
         window.renderizarListaEquipo = function() {
             const contenedor = document.getElementById('lista-equipo-activa');
-            if(!contenedor) return;
+            if (!contenedor) return;
             contenedor.innerHTML = '';
             personas.forEach(p => {
                 contenedor.innerHTML += `
@@ -444,8 +486,8 @@
 
         window.eliminarPersona = function(nombre) {
             const errorMsg = document.getElementById('team-error');
-            if (personas.length <= 3) {
-                errorMsg.innerText = "El equipo no puede tener menos de 3 personas para poder rotar.";
+            if (personas.length <= tamanoGrupo * 3) {
+                errorMsg.innerText = `No se puede eliminar: se necesitan al menos ${tamanoGrupo * 3} integrantes para 3 grupos de ${tamanoGrupo} personas.`;
                 errorMsg.classList.remove('hidden');
                 return;
             }
@@ -455,18 +497,20 @@
             guardarEnNube();
         }
 
-        window.forzarRebalanceo = function() {
+        window.forzarRebalanceo = function(ev) {
             randomSeedOffset = Math.floor(Math.random() * 10000);
             guardarEnNube();
 
-            const btn = event.currentTarget;
-            const textOriginal = btn.innerHTML;
-            btn.innerHTML = "¡Cronograma Barajado en la Nube!";
-            btn.classList.add("bg-green-600");
-            setTimeout(() => {
-                btn.innerHTML = textOriginal;
-                btn.classList.remove("bg-green-600");
-            }, 1500);
+            const btn = ev ? ev.currentTarget : null;
+            if (btn) {
+                const textOriginal = btn.innerHTML;
+                btn.innerHTML = "¡Cronograma Barajado en la Nube!";
+                btn.classList.add("bg-green-600");
+                setTimeout(() => {
+                    btn.innerHTML = textOriginal;
+                    btn.classList.remove("bg-green-600");
+                }, 1500);
+            }
         }
 
         // --- LÓGICA DE FECHAS Y TABLA ---
@@ -499,27 +543,34 @@
                 let asig = asignaciones[diffDias];
                 if (!asig) continue; // Omitir días no laborables
 
-                let modificadoHTML = overrides[diffDias] ? `<div class="mt-2"><span class="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold">Día Editado Manualmente</span></div>` : '';
+                let modificadoHTML = (overrides[diffDias] && overrides[diffDias].monitoreo)
+                    ? `<div class="mt-2"><span class="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold">Día Editado Manualmente</span></div>`
+                    : '';
+
+                // Fecha del día siguiente (validez del pronóstico)
+                let fechaManana = new Date(fechaActual);
+                fechaManana.setDate(fechaManana.getDate() + 1);
+                let diaManana = fechaManana.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+
+                // Fecha del día de ayer (corte del reporte)
+                let fechaAyer = new Date(fechaActual);
+                fechaAyer.setDate(fechaAyer.getDate() - 1);
+                let diaAyer = fechaAyer.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
 
                 let gruposHTML = "";
                 let actividadHTML = "";
 
-                // Renderizar Verificación
-                gruposHTML += `<div class="mb-3"><span class="font-bold text-red-600">✅ Verificación:</span> ${asig.verificacion.join(", ")}</div>`;
-                actividadHTML += `<div class="mb-3"><span class="font-semibold text-red-600">Verificación & Reporte:</span> Verifica pronóstico de ayer y publica reporte meteorológico de hoy.</div>`;
+                // 1. Pronóstico meteorológico (lunes a domingo, emitido a más tardar al mediodía, válido para el día siguiente)
+                gruposHTML += `<div class="mb-3"><span class="font-bold text-emerald-700">⛅ Pronóstico:</span> ${asig.pronostico.join(", ")}</div>`;
+                actividadHTML += `<div class="mb-3"><span class="font-semibold text-emerald-700">Pronóstico Meteorológico:</span> Emitir a más tardar al <strong>mediodía (12:00 h)</strong>, con validez para el <strong>${diaManana}</strong>.</div>`;
 
-                // Renderizar Pronóstico
-                gruposHTML += `<div class="mb-3"><span class="font-bold text-emerald-600">⛅ Pronóstico:</span> ${asig.pronostico.join(", ")}</div>`;
-                let fechaSub = new Date(fechaActual);
-                fechaSub.setDate(fechaSub.getDate() + 2);
-                let diaSub = fechaSub.toLocaleDateString('es-ES', {weekday: 'long'});
-                actividadHTML += `<div class="mb-3"><span class="font-semibold text-emerald-600">Pronóstico:</span> Elabora pronóstico válido para el <strong>${diaSub}</strong>.</div>`;
+                // 2. Monitoreo en plataforma Meteoclima (videos loops grabando pantalla)
+                gruposHTML += `<div class="mb-3"><span class="font-bold text-blue-700">🛰️ Monitoreo:</span> ${asig.monitoreo.join(", ")}</div>`;
+                actividadHTML += `<div class="mb-3"><span class="font-semibold text-blue-700">Monitoreo Satelital (Meteoclima):</span> Grabar pantalla haciendo videos <em>loop</em> de las imágenes satelitales, resaltando la zona con tormentas, lluvias o rayos en ese momento.</div>`;
 
-                // Renderizar Video (Si es Lunes)
-                if (asig.video) {
-                    gruposHTML += `<div class="mb-3"><span class="font-bold text-purple-700">🎬 Video:</span> ${asig.video.join(", ")}</div>`;
-                    actividadHTML += `<div class="mb-3"><span class="font-semibold text-purple-700">Video Semanal:</span> Graba y prepara video para publicar el próximo lunes.</div>`;
-                }
+                // 3. Reporte meteorológico (info disponible hasta ayer)
+                gruposHTML += `<div class="mb-1"><span class="font-bold text-amber-700">📊 Reporte:</span> ${asig.reporte.join(", ")}</div>`;
+                actividadHTML += `<div class="mb-1"><span class="font-semibold text-amber-700">Reporte Meteorológico:</span> Publicar reporte usando toda la información disponible hasta ayer (<strong>${diaAyer}</strong>).</div>`;
 
                 let tr = document.createElement("tr");
                 tr.className = "hover:bg-gray-100 transition-colors duration-200";
@@ -557,7 +608,6 @@
 
         // --- LÓGICA DEL MODAL DE EDICIÓN ---
         let diaEditando = null;
-        let esLunesEditando = false;
 
         window.abrirModal = function(diffDias, fechaTexto) {
             diaEditando = diffDias;
@@ -569,26 +619,22 @@
             errorMsg.classList.add('hidden');
             contenedor.innerHTML = '';
 
-            let asigActual = asignaciones[diffDias] || { verificacion: [], pronostico: [], video: null };
-
-            let dateCalc = new Date(fechaInicio);
-            dateCalc.setDate(dateCalc.getDate() + diffDias);
-            esLunesEditando = (dateCalc.getDay() === 1);
+            let asigActual = asignaciones[diffDias] || { pronostico: [], monitoreo: [], reporte: [] };
 
             function generarSelects(titulo, color, idPrefix, cantidad, seleccionados) {
                 const colorClasses = {
-                    red: { border: "border-red-200", bg: "bg-red-50", text: "text-red-800" },
                     emerald: { border: "border-emerald-200", bg: "bg-emerald-50", text: "text-emerald-800" },
-                    purple: { border: "border-purple-200", bg: "bg-purple-50", text: "text-purple-800" }
+                    blue: { border: "border-blue-200", bg: "bg-blue-50", text: "text-blue-800" },
+                    amber: { border: "border-amber-200", bg: "bg-amber-50", text: "text-amber-800" }
                 };
 
                 let classes = colorClasses[color];
 
                 let html = `<div class="p-3 border ${classes.border} ${classes.bg} rounded-lg">`;
-                html += `<h3 class="font-bold ${classes.text} mb-2">${titulo} (${cantidad} personas)</h3>`;
+                html += `<h3 class="font-bold ${classes.text} mb-2">${titulo} (${cantidad} ${cantidad === 1 ? 'persona' : 'personas'})</h3>`;
                 html += `<div class="grid grid-cols-1 md:grid-cols-3 gap-2">`;
 
-                for(let i=0; i<cantidad; i++) {
+                for (let i = 0; i < cantidad; i++) {
                     let preseleccionado = seleccionados && seleccionados[i] ? seleccionados[i] : "";
                     html += `<select id="${idPrefix}_${i}" class="selec-miembro block w-full p-2 border border-gray-300 rounded bg-white focus:ring-blue-500 focus:border-blue-500 text-sm">`;
                     html += `<option value="">- Seleccionar -</option>`;
@@ -602,12 +648,9 @@
                 return html;
             }
 
-            contenedor.innerHTML += generarSelects("✅ Verificación y Reporte", "red", "sel_ver", 3, asigActual.verificacion);
-            contenedor.innerHTML += generarSelects("⛅ Pronóstico Subsiguiente", "emerald", "sel_pro", 3, asigActual.pronostico);
-
-            if (esLunesEditando) {
-                contenedor.innerHTML += generarSelects("🎬 Video Semanal", "purple", "sel_vid", 3, asigActual.video);
-            }
+            contenedor.innerHTML += generarSelects("⛅ Pronóstico Meteorológico", "emerald", "sel_pro", tamanoGrupo, asigActual.pronostico);
+            contenedor.innerHTML += generarSelects("🛰️ Monitoreo Satelital (Loops)", "blue", "sel_mon", tamanoGrupo, asigActual.monitoreo);
+            contenedor.innerHTML += generarSelects("📊 Reporte Meteorológico", "amber", "sel_rep", tamanoGrupo, asigActual.reporte);
 
             modal.classList.remove('hidden');
         }
@@ -619,12 +662,12 @@
 
         window.guardarEdicion = function() {
             const errorMsg = document.getElementById('error-msg');
-            let nuevaAsignacion = { verificacion: [], pronostico: [], video: null };
+            let nuevaAsignacion = { pronostico: [], monitoreo: [], reporte: [] };
             let todosSeleccionados = [];
 
             function recolectar(idPrefix, cantidad) {
                 let arr = [];
-                for(let i=0; i<cantidad; i++) {
+                for (let i = 0; i < cantidad; i++) {
                     let selectElement = document.getElementById(`${idPrefix}_${i}`);
                     if (selectElement && selectElement.value) {
                         arr.push(selectElement.value);
@@ -634,27 +677,25 @@
                 return arr;
             }
 
-            nuevaAsignacion.verificacion = recolectar("sel_ver", 3);
-            if (nuevaAsignacion.verificacion.length !== 3) {
-                errorMsg.innerText = "Faltan asignar miembros en 'Verificación y Reporte' (Debe ser 3).";
+            nuevaAsignacion.pronostico = recolectar("sel_pro", tamanoGrupo);
+            if (nuevaAsignacion.pronostico.length !== tamanoGrupo) {
+                errorMsg.innerText = `Faltan asignar miembros en 'Pronóstico Meteorológico' (Deben ser ${tamanoGrupo}).`;
                 errorMsg.classList.remove('hidden');
                 return;
             }
 
-            nuevaAsignacion.pronostico = recolectar("sel_pro", 3);
-            if (nuevaAsignacion.pronostico.length !== 3) {
-                errorMsg.innerText = "Faltan asignar miembros en 'Pronóstico' (Debe ser 3).";
+            nuevaAsignacion.monitoreo = recolectar("sel_mon", tamanoGrupo);
+            if (nuevaAsignacion.monitoreo.length !== tamanoGrupo) {
+                errorMsg.innerText = `Faltan asignar miembros en 'Monitoreo Satelital' (Deben ser ${tamanoGrupo}).`;
                 errorMsg.classList.remove('hidden');
                 return;
             }
 
-            if (esLunesEditando) {
-                nuevaAsignacion.video = recolectar("sel_vid", 3);
-                if (nuevaAsignacion.video.length !== 3) {
-                    errorMsg.innerText = "Faltan asignar miembros en 'Video Semanal' (Debe ser 3).";
-                    errorMsg.classList.remove('hidden');
-                    return;
-                }
+            nuevaAsignacion.reporte = recolectar("sel_rep", tamanoGrupo);
+            if (nuevaAsignacion.reporte.length !== tamanoGrupo) {
+                errorMsg.innerText = `Faltan asignar miembros en 'Reporte Meteorológico' (Deben ser ${tamanoGrupo}).`;
+                errorMsg.classList.remove('hidden');
+                return;
             }
 
             let duplicados = todosSeleccionados.filter((item, index) => todosSeleccionados.indexOf(item) !== index);
@@ -672,6 +713,7 @@
 
         // --- INICIALIZACIÓN PRIMARIA ---
         renderizarDiasLaborables();
+        sincronizarSelectorGrupo();
 
         document.getElementById('lista-equipo-activa').innerHTML = `
             <span class="text-gray-500 text-sm italic animate-pulse">Cargando equipo...</span>
