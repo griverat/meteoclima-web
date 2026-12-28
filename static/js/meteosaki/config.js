@@ -90,6 +90,7 @@ export const state = {
     showRoads: false,
     showBorders: true,
     showLabels: false,
+    borderColor: '#facc15',   // Amarillo dorado por defecto (resalta sobre viento blanco)
     activeFlashes: [],
     riversData: null,
 
@@ -102,7 +103,7 @@ export const state = {
     layerOrder: ['labels', 'borders', 'glm', 'roads', 'rivers', 'wind', 'goes', 'model'],
     layerOpacity: {
         labels: 1.0,
-        borders: 0.75,
+        borders: 1.0,         // 100% por defecto
         glm: 1.0,
         roads: 0.95,
         rivers: 1.0,

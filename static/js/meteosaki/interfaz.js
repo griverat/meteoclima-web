@@ -2,7 +2,7 @@ import {
     state, escalas, latInicio, latFin, lonInicio, lonFin,
     dx, dy, width, height, limitesData
 } from './config.js';
-import { map, cargarMapaBase, applyLayerStyles, setBordersVisible, setLabelsVisible, setRoadsVisible } from './mapa.js';
+import { map, cargarMapaBase, applyLayerStyles, setBordersVisible, setBordersColor, setLabelsVisible, setRoadsVisible } from './mapa.js';
 import { actualizarMapa, descargarCapa, renderizarCalor, renderizarViento, pasoEnMemoria, precargarPasos } from './datos.js';
 import { initGoesSystem, buildSyncedFrames, setRiversVisible, drawGoesColorbar, animarRayos, cuadroGoesEnMemoria, precargarAnimacionGoes, horaDelModelo, cuadroMasCercano } from './goes_controller.js';
 import { initAlertsUI } from './alertas.js';
@@ -156,6 +156,9 @@ function renderLayerManager() {
         const opVal = state.layerOpacity[layerId] ?? 1.0;
         const hasToggle = layerId === 'labels' || layerId === 'borders';
         const isChecked = layerId === 'labels' ? state.showLabels : state.showBorders;
+        const colorPickerHtml = layerId === 'borders'
+            ? `<input type="color" class="inp-border-color w-5 h-5 bg-transparent border-0 cursor-pointer shrink-0" value="${state.borderColor || '#facc15'}" title="Color de fronteras">`
+            : '';
 
         const row = document.createElement('div');
         row.className = 'flex items-center justify-between gap-2 bg-slate-900/80 px-2.5 py-1.5 rounded border border-slate-700 text-xs';
@@ -167,12 +170,16 @@ function renderLayerManager() {
                 </div>
                 ${hasToggle ? `<input type="checkbox" class="chk-layer-vis accent-blue-500 cursor-pointer" ${isChecked ? 'checked' : ''}>` : ''}
                 <span class="font-bold text-slate-200 truncate">${LAYER_LABELS[layerId] || layerId}</span>
+                ${colorPickerHtml}
             </div>
             <div class="flex items-center gap-1.5 flex-1 justify-end">
                 <input type="range" class="rng-layer-op w-24 accent-blue-500 cursor-pointer" min="0" max="1" step="0.05" value="${opVal}">
                 <span class="lbl-layer-op w-8 text-right text-[10px] text-slate-400">${Math.round(opVal * 100)}%</span>
             </div>
         `;
+        row.querySelector('.inp-border-color')?.addEventListener('input', (e) => {
+            setBordersColor(e.target.value);
+        });
 
         row.querySelector('.btn-layer-up')?.addEventListener('click', () => {
             if (idx > 0) {

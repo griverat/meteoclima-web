@@ -94,11 +94,18 @@ export function initBordersLayer() {
                 pane: 'bordersPane',
                 renderer: L.canvas({ pane: 'bordersPane', padding: 0.1 }),
                 interactive: false,
-                style: { color: '#ffffff', weight: 0.9, opacity: 1.0, fill: false },
+                style: { color: state.borderColor || '#facc15', weight: 1.2, opacity: 1.0, fill: false },
             });
             if (state.showBorders) bordersLayer.addTo(map);
         })
         .catch((e) => console.warn("No se pudieron cargar fronteras:", e));
+}
+
+export function setBordersColor(color) {
+    state.borderColor = color;
+    if (bordersLayer) {
+        bordersLayer.setStyle({ color });
+    }
 }
 
 export function setBordersVisible(visible) {
