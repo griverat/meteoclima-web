@@ -2,7 +2,12 @@ import {
     state, escalas, latInicio, latFin, lonInicio, lonFin,
     dx, dy, width, height, limitesData
 } from './config.js';
-import { map, cargarMapaBase, applyLayerStyles, setBordersVisible, setBordersColor, setLabelsVisible, setRoadsVisible } from './mapa.js';
+import {
+    map, cargarMapaBase, applyLayerStyles,
+    setBordersVisible, setBordersColor,
+    setStatesVisible, setStatesColor,
+    setLabelsVisible, setRoadsVisible
+} from './mapa.js';
 import { actualizarMapa, descargarCapa, renderizarCalor, renderizarViento, pasoEnMemoria, precargarPasos } from './datos.js';
 import { initGoesSystem, buildSyncedFrames, setRiversVisible, drawGoesColorbar, animarRayos, cuadroGoesEnMemoria, precargarAnimacionGoes, horaDelModelo, cuadroMasCercano } from './goes_controller.js';
 import { initAlertsUI } from './alertas.js';
@@ -137,6 +142,7 @@ map.on('mousemove', (e) => {
 // 3. EVENTOS DOM (UI)
 // ==========================================
 const LAYER_LABELS = {
+    states:  '📍 Departamentos',
     labels:  '🏷️ Etiquetas',
     borders: '🗺️ Fronteras',
     glm:     '⚡ Rayos GLM',
@@ -154,11 +160,16 @@ function renderLayerManager() {
 
     state.layerOrder.forEach((layerId, idx) => {
         const opVal = state.layerOpacity[layerId] ?? 1.0;
-        const hasToggle = layerId === 'labels' || layerId === 'borders';
-        const isChecked = layerId === 'labels' ? state.showLabels : state.showBorders;
+        const hasToggle = layerId === 'labels' || layerId === 'borders' || layerId === 'states';
+        const isChecked = layerId === 'labels'
+            ? state.showLabels
+            : (layerId === 'borders' ? state.showBorders : state.showStates);
+
         const colorPickerHtml = layerId === 'borders'
             ? `<input type="color" class="inp-border-color w-5 h-5 bg-transparent border-0 cursor-pointer shrink-0" value="${state.borderColor || '#facc15'}" title="Color de fronteras">`
-            : '';
+            : (layerId === 'states'
+                ? `<input type="color" class="inp-states-color w-5 h-5 bg-transparent border-0 cursor-pointer shrink-0" value="${state.statesColor || '#e2e8f0'}" title="Color de departamentos">`
+                : '');
 
         const row = document.createElement('div');
         row.className = 'flex items-center justify-between gap-2 bg-slate-900/80 px-2.5 py-1.5 rounded border border-slate-700 text-xs';
@@ -178,7 +189,10 @@ function renderLayerManager() {
             </div>
         `;
         row.querySelector('.inp-border-color')?.addEventListener('input', (e) => {
-            setBordersColor(e.target.value);
+                    setBordersColor(e.target.value);
+        });
+        row.querySelector('.inp-states-color')?.addEventListener('input', (e) => {
+            setStatesColor(e.target.value);
         });
 
         row.querySelector('.btn-layer-up')?.addEventListener('click', () => {
@@ -198,9 +212,10 @@ function renderLayerManager() {
         });
 
         row.querySelector('.chk-layer-vis')?.addEventListener('change', (e) => {
-            if (layerId === 'labels') setLabelsVisible(e.target.checked);
-            if (layerId === 'borders') setBordersVisible(e.target.checked);
-        });
+          if (layerId === 'labels') setLabelsVisible(e.target.checked);
+          if (layerId === 'borders') setBordersVisible(e.target.checked);
+          if (layerId === 'states') setStatesVisible(e.target.checked);
+      });
 
         row.querySelector('.rng-layer-op')?.addEventListener('input', (e) => {
             const v = parseFloat(e.target.value);

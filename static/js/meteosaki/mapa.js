@@ -21,6 +21,7 @@ export const LAYER_PANES = {
     rivers:  'riversPane',
     roads:   'roadsPane',
     glm:     'glmPane',
+    states:  'statesPane',
     borders: 'bordersPane',
     labels:  'labelsPane',
 };
@@ -113,6 +114,41 @@ export function setBordersVisible(visible) {
     if (!bordersLayer) return;
     if (visible) bordersLayer.addTo(map);
     else map.removeLayer(bordersLayer);
+}
+
+let statesLayer = null;
+
+export function initStatesLayer() {
+    fetch(GOES_PATHS.STATES_GEOJSON)
+        .then((r) => r.json())
+        .then((geojson) => {
+            statesLayer = L.geoJSON(geojson, {
+                pane: 'statesPane',
+                renderer: L.canvas({ pane: 'statesPane', padding: 0.1 }),
+                interactive: false,
+                style: {
+                    color: state.statesColor || '#e2e8f0',
+                    weight: 0.8,
+                    opacity: 1.0,
+                    fill: false,
+                    dashArray: '4, 3', // Línea discontinua para diferenciarla de las fronteras de país
+                },
+            });
+            if (state.showStates) statesLayer.addTo(map);
+        })
+        .catch((e) => console.warn("No se pudieron cargar departamentos:", e));
+}
+
+export function setStatesColor(color) {
+    state.statesColor = color;
+    if (statesLayer) statesLayer.setStyle({ color });
+}
+
+export function setStatesVisible(visible) {
+    state.showStates = visible;
+    if (!statesLayer) return;
+    if (visible) statesLayer.addTo(map);
+    else map.removeLayer(statesLayer);
 }
 
 export function setLabelsVisible(visible) {
@@ -254,3 +290,4 @@ export function cargarMapaBase(tipo = 'satellite1') {
 }
 
 initBordersLayer();
+initStatesLayer();

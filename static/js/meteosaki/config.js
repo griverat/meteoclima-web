@@ -89,21 +89,19 @@ export const state = {
     showRivers: false,
     showRoads: false,
     showBorders: true,
+    showStates: true,         // <-- Límites departamentales
     showLabels: false,
-    borderColor: '#facc15',   // Amarillo dorado por defecto (resalta sobre viento blanco)
+    borderColor: '#facc15',   // Amarillo dorado por defecto
+    statesColor: '#e2e8f0',   // Gris claro por defecto (para diferenciarlo del país)
     activeFlashes: [],
     riversData: null,
 
-    // Sincronización temporal (GOES <-> Modelo)
-    goesTimeKeys: [],
-    syncedFrames: [],         // [{ tKey, tMs, modelIdx }]
-    lastModelIdx: null,
-
     // Gestor de capas (de arriba hacia abajo)
-    layerOrder: ['labels', 'borders', 'glm', 'roads', 'rivers', 'wind', 'goes', 'model'],
+    layerOrder: ['labels', 'borders', 'states', 'glm', 'roads', 'rivers', 'wind', 'goes', 'model'],
     layerOpacity: {
         labels: 1.0,
-        borders: 1.0,         // 100% por defecto
+        borders: 1.0,
+        states: 0.85,
         glm: 1.0,
         roads: 0.95,
         rivers: 1.0,
@@ -129,6 +127,7 @@ export const GOES_PATHS = {
     ALERTS_ECMWF_JSON: `${DATA3_BASE}/alertas_ecmwf_latest.json`,
     ALERTS_GFS_JSON: `${DATA3_BASE}/alertas_gfs_latest.json`,
     BORDERS_GEOJSON: new URL("../../../data/fronteras.geojson", import.meta.url).href,
+    STATES_GEOJSON: new URL("../../../data/departamentos.geojson", import.meta.url).href,
 };
 
 export const GOES_SETTINGS = {
