@@ -127,11 +127,11 @@ export function initStatesLayer() {
                 renderer: L.canvas({ pane: 'statesPane', padding: 0.1 }),
                 interactive: false,
                 style: {
-                    color: state.statesColor || '#e2e8f0',
-                    weight: 0.8,
-                    opacity: 1.0,
-                    fill: false,
-                    dashArray: '4, 3', // Línea discontinua para diferenciarla de las fronteras de país
+                  color: state.statesColor || '#22d3ee', // Cian brillante para diferenciarlos de fronteras
+                  weight: 1.4,                           // Más grueso que 0.8
+                  opacity: 1.0,
+                  fill: false,
+                  //dashArray: '4, 3', // Línea discontinua para diferenciarla de las fronteras de país
                 },
             });
             if (state.showStates) statesLayer.addTo(map);
