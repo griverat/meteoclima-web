@@ -1,6 +1,7 @@
 import {
-    state, escalas, traductorSuperficie, MODEL_REPOS
+    state, escalas, traductorSuperficie, MODEL_REPOS, obtenerRangoEscala
 } from './config.js';
+
 import { descifrar } from './cripto.js';
 import { crearCapaViento } from './viento.js';
 
@@ -153,7 +154,7 @@ export async function descargarCapa(variableBase, timeIdx, levelIdx = null, prio
 
           const finalBuffer = await decompressIfGzip(rawBuffer);
           const result = new Float32Array(finalBuffer);
-          if (variableReal === 'q' || variableReal === 'q2m') aGramosPorKilo(result);
+          //if (variableReal === 'q' || variableReal === 'q2m') aGramosPorKilo(result);
 
           setChunkCache(cacheKey, result);
           return result;
@@ -367,8 +368,8 @@ export function renderizarViento(uArray, vArray, duracion = 0) {
 }
 
 export function renderizarCalor(dataArray, variable, duracion = 0) {
-    let min = escalas[variable] ? escalas[variable].min : 0;
-    let max = escalas[variable] ? escalas[variable].max : 100;
+    const levelIdx = document.getElementById('level-select')?.value ?? 'surface';
+    let { min, max } = obtenerRangoEscala(variable, levelIdx);
 
     const elCbMin = document.getElementById('cb-min');
     const elCbMax = document.getElementById('cb-max');
@@ -381,8 +382,10 @@ export function renderizarCalor(dataArray, variable, duracion = 0) {
         max = state.customPaletteMax;
     }
 
-    if (elCbMin) elCbMin.innerText = Number(min.toFixed(1)) + (escalas[variable]?.unit || '');
-    if (elCbMax) elCbMax.innerText = Number(max.toFixed(1)) + (escalas[variable]?.unit || '');
+    const span = Math.abs(max - min);
+    const dec = span < 0.5 ? 2 : (span < 2 ? 1 : 1);
+    if (elCbMin) elCbMin.innerText = Number(min.toFixed(dec)) + (escalas[variable]?.unit || '');
+    if (elCbMax) elCbMax.innerText = Number(max.toFixed(dec)) + (escalas[variable]?.unit || '');
     if (elModelWrap) elModelWrap.classList.remove('hidden');
 
     if (cbGradient) {
