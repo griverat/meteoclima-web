@@ -389,12 +389,13 @@ export function initUI() {
             const nivelActual = levelSelect.value;
 
             if (variablesSoloSuperficie.includes(selectedVar)) {
-                // Caso A: Seleccionó una variable estrictamente de superficie (ej. Temp a 2m)
-                optgroupLevels.style.display = 'none';
-                optgroupSfc.style.display = 'block';
-                levelSelect.value = 'surface';
-                levelSelect.disabled = true;
-                levelSelect.classList.add('opacity-50', 'cursor-not-allowed');
+                            // Caso A: Variable de superficie (t2m, tp, msl), pero se permite elegir
+                            // libremente el nivel de la animación del viento (SFC o niveles de presión)
+                            optgroupLevels.style.display = 'block';
+                            optgroupSfc.style.display = 'block';
+                            levelSelect.disabled = false;
+                            levelSelect.classList.remove('opacity-50', 'cursor-not-allowed');
+                            // Conservamos el levelSelect.value actual sin forzar 'surface'
             }
             else if (variablesSoloNiveles.includes(selectedVar)) {
                 // Caso B: Seleccionó una variable estrictamente 3D (ej. Vorticidad)
