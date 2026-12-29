@@ -149,13 +149,16 @@ export const state = {
     statesColor: '#e2e8f0',   // Gris claro por defecto (para diferenciarlo del país)
     activeFlashes: [],
     riversData: null,
+    showStations: false,
+    stationVar: 'pp',          // 'pp' | 't2m' | 'rh' | 'wind'
 
     // Gestor de capas (de arriba hacia abajo)
-    layerOrder: ['labels', 'borders', 'states', 'glm', 'roads', 'rivers', 'wind', 'goes', 'model'],
+    layerOrder: ['labels', 'borders', 'states', 'stations', 'glm', 'roads', 'rivers', 'wind', 'goes', 'model'],
     layerOpacity: {
         labels: 1.0,
         borders: 1.0,
         states: 0.85,
+        stations: 1.0,
         glm: 1.0,
         roads: 0.95,
         rivers: 1.0,
@@ -169,6 +172,7 @@ export const state = {
 // 5. CONFIGURACIÓN GOES-19 Y RÍOS
 // ==========================================
 const DATA3_BASE = "https://raw.githubusercontent.com/okasakibot/meteoclima-data3/main";
+export const STATIONS_JSON_URL = "https://raw.githubusercontent.com/okasakibot/meteoclima-data7/main/estaciones_met_3d.json";
 
 export const GOES_PATHS = {
     ZARR_SA: `${DATA3_BASE}/goes19_sa_8km_latest.zarr`,

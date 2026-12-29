@@ -15,21 +15,21 @@ export const map = L.map('map', {
 
 // Mapa de ID lógico -> nombre del pane en Leaflet
 export const LAYER_PANES = {
-    model:   'heatPane',
-    goes:    'goesPane',
-    wind:    'windPane',
-    rivers:  'riversPane',
-    roads:   'roadsPane',
-    glm:     'glmPane',
-    states:  'statesPane',
-    borders: 'bordersPane',
-    labels:  'labelsPane',
+    model:    'heatPane',
+    goes:     'goesPane',
+    wind:     'windPane',
+    rivers:   'riversPane',
+    roads:    'roadsPane',
+    glm:      'glmPane',
+    stations: 'stationsPane',
+    states:   'statesPane',
+    borders:  'bordersPane',
+    labels:   'labelsPane',
 };
 
 Object.entries(LAYER_PANES).forEach(([key, paneName]) => {
     map.createPane(paneName);
-    // Permitir clics en roadsPane para ver el popup del tramo
-    map.getPane(paneName).style.pointerEvents = (key === 'roads') ? 'auto' : 'none';
+    map.getPane(paneName).style.pointerEvents = (key === 'roads' || key === 'stations') ? 'auto' : 'none';
 });
 
 export function applyLayerStyles() {

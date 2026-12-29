@@ -2,6 +2,7 @@ import {
     state, escalas, latInicio, latFin, lonInicio, lonFin,
     dx, dy, width, height, limitesData
 } from './config.js';
+import { setStationsVisible, setStationsVariable } from './estaciones.js';
 import {
     map, cargarMapaBase, applyLayerStyles,
     setBordersVisible, setBordersColor,
@@ -151,6 +152,7 @@ const LAYER_LABELS = {
     goes:    '🛰️ Satélite GOES',
     model:   '🌡️ Variable Modelo',
     roads:   '🛣️ Vías Críticas',
+    stations: '📡 Estaciones Met.',
 };
 
 function renderLayerManager() {
@@ -620,16 +622,20 @@ export function initUI() {
         await setRiversVisible(next).finally(() => btnRivers.classList.remove('animate-pulse'));
     });
 
-    // Botón Carreteras Críticas (100% independiente)
-    const btnRoads = document.getElementById('btn-roads-toggle');
-    btnRoads?.addEventListener('click', async () => {
-        const next = !state.showRoads;
-        btnRoads.innerText = next ? '🛣️ Vías: ON' : '🛣️ Vías: OFF';
-        btnRoads.className = next
-            ? 'px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-white rounded transition font-bold border border-amber-400'
+    // Botón Estaciones Automáticas (100% independiente)
+    const btnStations = document.getElementById('btn-stations-toggle');
+    btnStations?.addEventListener('click', async () => {
+        const next = !state.showStations;
+        btnStations.innerText = next ? '📡 Estaciones: ON' : '📡 Estaciones: OFF';
+        btnStations.className = next
+            ? 'px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded transition font-bold border border-emerald-400'
             : 'px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500';
-        btnRoads.classList.add('animate-pulse');
-        await setRoadsVisible(next).finally(() => btnRoads.classList.remove('animate-pulse'));
+        btnStations.classList.add('animate-pulse');
+        await setStationsVisible(next).finally(() => btnStations.classList.remove('animate-pulse'));
+    });
+
+    document.getElementById('station-var-select')?.addEventListener('change', (e) => {
+        setStationsVariable(e.target.value);
     });
 
     // Inicializar Centro de Alertas

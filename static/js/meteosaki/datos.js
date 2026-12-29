@@ -1,7 +1,7 @@
 import {
     state, escalas, traductorSuperficie, MODEL_REPOS, obtenerRangoEscala
 } from './config.js';
-
+import { renderStationsFrame } from './estaciones.js';
 import { descifrar } from './cripto.js';
 import { crearCapaViento } from './viento.js';
 
@@ -342,7 +342,9 @@ export async function actualizarMapa(forceModelReload = false, { duracion = DURA
             await goesPromise;
             if (myToken !== mapRenderToken) return;
         }
-
+        if (state.showStations) {
+          renderStationsFrame(sliderVal);
+        }
         applyLayerStyles();
     } catch (error) {
         console.error("Error al actualizar el mapa:", error);
