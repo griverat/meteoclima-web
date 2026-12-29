@@ -8,6 +8,12 @@ let stationsTimesMs = [];
 let stationsLayerGroup = null;
 let isLoading = false;
 
+// Estado del popup abierto para persistir al cambiar de variable
+let activeStationId = null;
+let activeShowFull = false;
+let activePopupInstance = null;
+let activeMarkerRef = null;
+
 // ==========================================
 // 1. CONFIGURACIÓN DE VARIABLES Y COLORBAR
 // ==========================================
@@ -22,13 +28,13 @@ export const STATION_VARS = {
         gradient: 'linear-gradient(to right, #94a3b8 0%, #38bdf8 10%, #0284c7 25%, #22c55e 45%, #facc15 65%, #f97316 80%, #dc2626 92%, #9333ea 100%)',
         colorFn: (v) => {
             if (v === null || isNaN(v)) return '#475569';
-            if (v <= 0)    return '#64748b'; // Seco (gris sutil para no tapar el satélite)
-            if (v < 0.5)   return '#38bdf8'; // Traza / llovizna
-            if (v < 2)     return '#0284c7'; // Ligera
-            if (v < 5)     return '#22c55e'; // Moderada
-            if (v < 10)    return '#facc15'; // Fuerte
-            if (v < 20)    return '#f97316'; // Muy fuerte
-            return '#e11d48';                // Extrema
+            if (v <= 0)    return '#64748b';
+            if (v < 0.5)   return '#38bdf8';
+            if (v < 2)     return '#0284c7';
+            if (v < 5)     return '#22c55e';
+            if (v < 10)    return '#facc15';
+            if (v < 20)    return '#f97316';
+            return '#e11d48';
         },
         radiusFn: (v) => (v !== null && v > 0 ? Math.min(11, 5.5 + Math.log1p(v) * 1.8) : 3.5),
     },
@@ -62,7 +68,7 @@ export const STATION_VARS = {
     },
     wind: {
         label: 'Viento (m/s y dir.)',
-        idx: 4, // wspd_m/s (y 5 es wdir_deg)
+        idx: 4,
         unit: 'm/s',
         min: 0,
         max: 20,
@@ -114,7 +120,6 @@ export async function loadStationsData() {
 
         stationsById = new Map();
         for (const s of stationsRaw.stations || []) {
-            // [sid, name, net, lat, lon, elev]
             stationsById.set(s[0], { id: s[0], name: s[1], net: s[2], lat: s[3], lon: s[4], elev: s[5] });
         }
 
@@ -146,11 +151,8 @@ function getTargetUtcMs(sliderVal) {
         const idx = Math.max(0, Math.min(Number(sliderVal), state.syncedFrames.length - 1));
         const tKey = state.syncedFrames[idx]?.tKey;
         if (tKey) {
-            const iso = tKey.endsWith('Z') ? tKey : `${tKey}:00Z`.replace(':00:00Z', ':00Z');
             const parsed = Date.parse(tKey.endsWith('Z') ? tKey : `${tKey}Z`);
             if (!isNaN(parsed)) return parsed;
-            const parsedIso = Date.parse(iso);
-            if (!isNaN(parsedIso)) return parsedIso;
         }
     }
     const baseMs = parseModelBaseUtcMs();
@@ -176,12 +178,10 @@ function findClosestStationTime(targetMs) {
 }
 
 // ==========================================
-// 4. FLECHA SVG PARA VECTORES DE VIENTO
+// 4. FLECHA SVG PARA VECTORES DE VIENTO EN MAPA
 // ==========================================
 function createWindArrowIcon(speed, dirDeg) {
     const color = STATION_VARS.wind.colorFn(speed);
-    // Convención meteorológica: wdir_deg es de dónde VIENE el viento.
-    // Para apuntar hacia dónde VA el viento, sumamos 180°.
     const toDeg = (dirDeg + 180) % 360;
     const size = Math.round(Math.min(34, 18 + (speed || 0) * 0.75));
     const half = size / 2;
@@ -202,7 +202,7 @@ function createWindArrowIcon(speed, dirDeg) {
 }
 
 // ==========================================
-// 5. POPUP, SERIE DE TIEMPO, COLORBAR Y RENDERIZADO
+// 5. SERIES DE TIEMPO, VECTORES Y EXPORTACIÓN JPG
 // ==========================================
 function fmt(val, dec = 1, unit = '') {
     return val === null || val === undefined || isNaN(val) ? 'S/D' : `${Number(val).toFixed(dec)}${unit}`;
@@ -218,10 +218,12 @@ function getStationSeries(stationId, varKey) {
         const rows = stationsRaw.data?.[tStr] || [];
         const row = rows.find((r) => r[0] === stationId);
         const val = row ? row[cfg.idx] : null;
+        const wdir = row ? row[5] : null;
         series.push({
             tStr,
             tMs,
             val: (val !== null && val !== undefined && !isNaN(val)) ? Number(val) : null,
+            wdir: (wdir !== null && wdir !== undefined && !isNaN(wdir)) ? Number(wdir) : null,
         });
     }
     return series;
@@ -241,20 +243,24 @@ function getSatelliteWindowMs() {
     return [null, null];
 }
 
-function buildSparklineSvg(series, varKey, activeTimeStr) {
+function buildSeriesSvg(series, varKey, activeTimeStr, { expanded = false } = {}) {
     const cfg = STATION_VARS[varKey];
     const valid = series.filter((p) => p.val !== null);
     if (valid.length === 0) {
-        return `<div style="font-size:10px; color:#94a3b8; text-align:center; padding:12px 0;">Sin datos en este rango</div>`;
+        return `<div style="font-size:11px; color:#94a3b8; text-align:center; padding:18px 0;">Sin datos en este rango</div>`;
     }
 
-    const W = 270, H = 92;
-    const padL = 28, padR = 8, padT = 8, padB = 18;
+    const W = expanded ? 760 : 280;
+    const H = expanded ? 300 : 108;
+    const padL = expanded ? 48 : 30;
+    const padR = expanded ? 18 : 10;
+    const padT = expanded ? 18 : 10;
+    const padB = expanded ? 34 : 20;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
     const vals = valid.map((p) => p.val);
-    let yMin = varKey === 'pp' || varKey === 'wind' ? 0 : Math.min(...vals);
+    let yMin = (varKey === 'pp' || varKey === 'wind') ? 0 : Math.min(...vals);
     let yMax = Math.max(...vals);
     if (yMax <= yMin) yMax = yMin + (varKey === 'pp' ? 5 : 1);
     else if (varKey !== 'pp' && varKey !== 'wind') {
@@ -272,40 +278,157 @@ function buildSparklineSvg(series, varKey, activeTimeStr) {
 
     let shape = '';
     if (varKey === 'pp') {
-        const barW = Math.max(2, plotW / Math.max(1, series.length) - 1);
+        const barW = Math.max(expanded ? 5 : 2.5, plotW / Math.max(1, series.length) - 1.5);
         shape = valid.map((p) => {
             const x = xOf(p.tMs) - barW / 2;
             const y = yOf(p.val);
-            const h = Math.max(p.val > 0 ? 1.5 : 0, padT + plotH - y);
-            return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${cfg.colorFn(p.val)}" opacity="0.9"/>`;
+            const h = Math.max(p.val > 0 ? 2 : 0, padT + plotH - y);
+            return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${cfg.colorFn(p.val)}" opacity="0.92"/>`;
         }).join('');
-    } else {
-        const strokeColor = varKey === 't2m' ? '#f59e0b' : (varKey === 'rh' ? '#38bdf8' : '#a78bfa');
+    } else if (varKey === 'wind') {
+        // Línea suave de velocidad (m/s) + flecha orientada hacia donde VA el viento en cada punto
         const pts = valid.map((p) => `${xOf(p.tMs).toFixed(1)},${yOf(p.val).toFixed(1)}`).join(' ');
-        shape = `<polyline fill="none" stroke="${strokeColor}" stroke-width="1.8" points="${pts}"/>` +
-            valid.map((p) => `<circle cx="${xOf(p.tMs).toFixed(1)}" cy="${yOf(p.val).toFixed(1)}" r="1.8" fill="${cfg.colorFn(p.val)}"/>`).join('');
+        const line = `<polyline fill="none" stroke="rgba(167,139,250,0.55)" stroke-width="${expanded ? 2 : 1.2}" points="${pts}"/>`;
+        const arrowLen = expanded ? 14 : 8.5;
+        const headLen = expanded ? 5.5 : 3.5;
+
+        const arrows = valid.map((p) => {
+            const cx = xOf(p.tMs);
+            const cy = yOf(p.val); // Si wspd == 0, queda alineado exactamente en y = 0 (base del eje)
+            const col = cfg.colorFn(p.val);
+
+            if (p.val < 0.2 || p.wdir === null || isNaN(p.wdir)) {
+                return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${expanded ? 3 : 2}" fill="#94a3b8" stroke="#0f172a" stroke-width="0.6"/>`;
+            }
+            const toRad = (((p.wdir + 180) % 360) * Math.PI) / 180;
+            const dx = Math.sin(toRad);
+            const dy = -Math.cos(toRad);
+            const x1 = cx - dx * (arrowLen * 0.45);
+            const y1 = cy - dy * (arrowLen * 0.45);
+            const x2 = cx + dx * (arrowLen * 0.55);
+            const y2 = cy + dy * (arrowLen * 0.55);
+
+            const lx = x2 - dx * headLen - dy * (headLen * 0.65);
+            const ly = y2 - dy * headLen + dx * (headLen * 0.65);
+            const rx = x2 - dx * headLen + dy * (headLen * 0.65);
+            const ry = y2 - dy * headLen - dx * (headLen * 0.65);
+
+            return `
+                <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="${expanded ? 2.1 : 1.5}" stroke-linecap="round"/>
+                <polygon points="${x2.toFixed(1)},${y2.toFixed(1)} ${lx.toFixed(1)},${ly.toFixed(1)} ${rx.toFixed(1)},${ry.toFixed(1)}" fill="${col}"/>
+            `;
+        }).join('');
+        shape = line + arrows;
+    } else {
+        const strokeColor = varKey === 't2m' ? '#f59e0b' : '#38bdf8';
+        const pts = valid.map((p) => `${xOf(p.tMs).toFixed(1)},${yOf(p.val).toFixed(1)}`).join(' ');
+        shape = `<polyline fill="none" stroke="${strokeColor}" stroke-width="${expanded ? 2.4 : 1.8}" points="${pts}"/>` +
+            valid.map((p) => `<circle cx="${xOf(p.tMs).toFixed(1)}" cy="${yOf(p.val).toFixed(1)}" r="${expanded ? 3.2 : 1.8}" fill="${cfg.colorFn(p.val)}"/>`).join('');
     }
 
     const activePt = series.find((p) => p.tStr === activeTimeStr);
     const activeLine = activePt
-        ? `<line x1="${xOf(activePt.tMs).toFixed(1)}" y1="${padT}" x2="${xOf(activePt.tMs).toFixed(1)}" y2="${padT + plotH}" stroke="#10b981" stroke-width="1.2" stroke-dasharray="3,2"/>`
+        ? `<line x1="${xOf(activePt.tMs).toFixed(1)}" y1="${padT}" x2="${xOf(activePt.tMs).toFixed(1)}" y2="${padT + plotH}" stroke="#10b981" stroke-width="${expanded ? 1.8 : 1.2}" stroke-dasharray="3,2"/>`
         : '';
 
     const lblIni = series[0].tStr.slice(5, 16).replace('T', ' ');
     const lblFin = series[series.length - 1].tStr.slice(5, 16).replace('T', ' ');
+    const fontAxis = expanded ? 11 : 8;
+    const yMid = (yMin + yMax) / 2;
 
     return `
-        <svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block; background:#020617; border:1px solid #334155; border-radius:4px;">
+        <svg class="station-series-svg" width="100%" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
+             style="display:block; background:#020617; border:1px solid #334155; border-radius:4px;">
             <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#334155" stroke-width="1"/>
             <line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="#334155" stroke-width="1"/>
-            <text x="${padL - 3}" y="${padT + 6}" font-size="8" fill="#cbd5e1" text-anchor="end">${yMax.toFixed(varKey === 'rh' ? 0 : 1)}</text>
-            <text x="${padL - 3}" y="${padT + plotH}" font-size="8" fill="#cbd5e1" text-anchor="end">${yMin.toFixed(varKey === 'rh' ? 0 : 1)}</text>
+            <line x1="${padL}" y1="${(padT + plotH / 2).toFixed(1)}" x2="${padL + plotW}" y2="${(padT + plotH / 2).toFixed(1)}" stroke="#1e293b" stroke-width="0.8" stroke-dasharray="2,3"/>
+            <text x="${padL - 4}" y="${padT + fontAxis}" font-size="${fontAxis}" fill="#cbd5e1" text-anchor="end">${yMax.toFixed(varKey === 'rh' ? 0 : 1)}</text>
+            <text x="${padL - 4}" y="${(padT + plotH / 2 + fontAxis / 3).toFixed(1)}" font-size="${fontAxis}" fill="#94a3b8" text-anchor="end">${yMid.toFixed(varKey === 'rh' ? 0 : 1)}</text>
+            <text x="${padL - 4}" y="${padT + plotH}" font-size="${fontAxis}" fill="#cbd5e1" text-anchor="end">${yMin.toFixed(varKey === 'rh' ? 0 : 1)}</text>
             ${activeLine}
             ${shape}
-            <text x="${padL}" y="${H - 4}" font-size="8" fill="#94a3b8" text-anchor="start">${lblIni}</text>
-            <text x="${padL + plotW}" y="${H - 4}" font-size="8" fill="#94a3b8" text-anchor="end">${lblFin}Z</text>
+            <text x="${padL}" y="${H - 5}" font-size="${fontAxis}" fill="#94a3b8" text-anchor="start">${lblIni}Z</text>
+            <text x="${padL + plotW}" y="${H - 5}" font-size="${fontAxis}" fill="#94a3b8" text-anchor="end">${lblFin}Z</text>
         </svg>
     `;
+}
+
+function downloadSvgAsJpg(svgEl, titleText, filename) {
+    if (!svgEl) return;
+    const clone = svgEl.cloneNode(true);
+    const W = 1200, H = 520;
+    clone.setAttribute('width', String(W));
+    clone.setAttribute('height', String(H));
+
+    const serializer = new XMLSerializer();
+    const svgString = serializer.serializeToString(clone);
+    const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+
+    const img = new Image();
+    img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(titleText, 24, 34);
+        ctx.drawImage(img, 24, 52, W - 48, H - 76);
+
+        canvas.toBlob((jpgBlob) => {
+            if (!jpgBlob) return;
+            const dlUrl = URL.createObjectURL(jpgBlob);
+            const a = document.createElement('a');
+            a.href = dlUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(dlUrl), 2000);
+        }, 'image/jpeg', 0.94);
+
+        URL.revokeObjectURL(url);
+    };
+    img.src = url;
+}
+
+function openExpandedChartModal(st, series, varKey, activeTimeStr, rangeLabel) {
+    document.getElementById('station-chart-modal')?.remove();
+    const cfg = STATION_VARS[varKey];
+    const titleText = `${st.name} (${st.net}) — ${cfg.label} | ${rangeLabel}`;
+
+    const modal = document.createElement('div');
+    modal.id = 'station-chart-modal';
+    modal.style.cssText = 'position:fixed; inset:0; z-index:11000; background:rgba(2,6,23,0.82); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; padding:16px; font-family:ui-monospace,monospace;';
+
+    modal.innerHTML = `
+        <div style="background:#0f172a; border:1px solid #475569; border-radius:12px; width:100%; max-width:900px; padding:16px; box-shadow:0 25px 50px rgba(0,0,0,0.6); color:#f8fafc;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px;">
+                <div>
+                    <div style="font-size:15px; font-weight:700;">${st.name} <span style="color:#34d399; font-size:12px;">(${st.net})</span></div>
+                    <div style="font-size:11px; color:#94a3b8;">${cfg.label} — ${rangeLabel} | Alt: ${fmt(st.elev, 0, ' m')}</div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button type="button" class="btn-dl-jpg" style="background:#059669; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer;">⬇ JPG</button>
+                    <button type="button" class="btn-close-modal" style="background:#334155; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:13px; font-weight:700; cursor:pointer;">✕</button>
+                </div>
+            </div>
+            ${buildSeriesSvg(series, varKey, activeTimeStr, { expanded: true })}
+        </div>
+    `;
+
+    modal.querySelector('.btn-close-modal')?.addEventListener('click', () => modal.remove());
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+    modal.querySelector('.btn-dl-jpg')?.addEventListener('click', () => {
+        const svgEl = modal.querySelector('.station-series-svg');
+        const safeName = `${st.name}_${varKey}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+        downloadSvgAsJpg(svgEl, titleText, `${safeName}.jpg`);
+    });
+
+    document.body.appendChild(modal);
 }
 
 function buildPopupElement(st, row, timeStr, varKey) {
@@ -315,14 +438,13 @@ function buildPopupElement(st, row, timeStr, varKey) {
     const [satMin, satMax] = getSatelliteWindowMs();
     const satSeries = fullSeries.filter((p) => (satMin === null || p.tMs >= satMin) && (satMax === null || p.tMs <= satMax));
 
-    let showFull = false;
     const container = document.createElement('div');
-    container.style.cssText = 'font-size:12px; line-height:1.4; min-width:270px; background:#0f172a; color:#f1f5f9; padding:8px 10px; border-radius:8px; border:1px solid #334155; font-family:ui-monospace,monospace;';
+    container.style.cssText = 'font-size:12px; line-height:1.4; min-width:280px; background:#0f172a; color:#f1f5f9; padding:8px 10px; border-radius:8px; border:1px solid #334155; font-family:ui-monospace,monospace;';
 
     const render = () => {
-        const activeSeries = showFull ? fullSeries : (satSeries.length >= 2 ? satSeries : fullSeries);
-        const rangeLabel = showFull ? 'Últimas 72h (3 días)' : (state.goesVar !== 'none' ? 'Rango Satélite GOES' : 'Últimas 12h');
-        const btnText = showFull ? '↩ Volver a rango satélite' : '⏪ Ver 72h (3 días)';
+        const activeSeries = activeShowFull ? fullSeries : (satSeries.length >= 2 ? satSeries : fullSeries);
+        const rangeLabel = activeShowFull ? 'Últimas 72h (3 días)' : (state.goesVar !== 'none' ? 'Rango Satélite GOES' : 'Últimas 12h');
+        const btnRangeText = activeShowFull ? '↩ Satélite' : '⏪ 72h';
 
         container.innerHTML = `
             <div style="font-weight:700; color:#ffffff; font-size:13px; margin-bottom:2px;">${st.name}</div>
@@ -337,19 +459,36 @@ function buildPopupElement(st, row, timeStr, varKey) {
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:10px; color:#cbd5e1; margin-bottom:3px;">
                 <span><b>${cfg.label}</b> — ${rangeLabel}</span>
+                <span style="display:flex; gap:4px;">
+                    <button type="button" class="btn-expand-chart" title="Expandir gráfico" style="background:#1e293b; color:#e2e8f0; border:1px solid #64748b; border-radius:4px; padding:1px 5px; cursor:pointer; font-size:10px;">⛶</button>
+                    <button type="button" class="btn-jpg-popup" title="Descargar JPG" style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; border-radius:4px; padding:1px 5px; cursor:pointer; font-size:10px;">JPG</button>
+                </span>
             </div>
-            ${buildSparklineSvg(activeSeries, varKey, timeStr)}
+            ${buildSeriesSvg(activeSeries, varKey, timeStr, { expanded: false })}
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:4px; border-top:1px solid #334155;">
                 <span style="font-size:9px; color:#94a3b8;">Dato: ${timeStr.replace('T', ' ').slice(0, 16)} UTC</span>
                 <button type="button" class="btn-toggle-72h" style="font-size:10px; background:#1e293b; color:#38bdf8; border:1px solid #38bdf8; border-radius:4px; padding:2px 6px; cursor:pointer; font-weight:700;">
-                    ${btnText}
+                    ${btnRangeText}
                 </button>
             </div>
         `;
+
         container.querySelector('.btn-toggle-72h')?.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            showFull = !showFull;
+            activeShowFull = !activeShowFull;
             render();
+        });
+
+        container.querySelector('.btn-expand-chart')?.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            openExpandedChartModal(st, activeSeries, varKey, timeStr, rangeLabel);
+        });
+
+        container.querySelector('.btn-jpg-popup')?.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const svgEl = container.querySelector('.station-series-svg');
+            const safeName = `${st.name}_${varKey}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+            downloadSvgAsJpg(svgEl, `${st.name} (${st.net}) — ${cfg.label}`, `${safeName}.jpg`);
         });
     };
 
@@ -357,6 +496,9 @@ function buildPopupElement(st, row, timeStr, varKey) {
     return container;
 }
 
+// ==========================================
+// 6. COLORBAR Y RENDERIZADO DE CAPA
+// ==========================================
 export function drawStationsColorbar(varKey, timeStr = '') {
     const wrap = document.getElementById('stations-colorbar-wrap');
     if (!wrap) return;
@@ -389,6 +531,9 @@ export async function setStationsVisible(visible) {
 
     if (!visible) {
         if (stationsLayerGroup) stationsLayerGroup.clearLayers();
+        activeStationId = null;
+        activePopupInstance = null;
+        activeMarkerRef = null;
         drawStationsColorbar(state.stationVar, '');
         return;
     }
@@ -420,6 +565,8 @@ export function renderStationsFrame(sliderVal = Number(document.getElementById('
     const targetMs = getTargetUtcMs(sliderVal);
     const timeKey = findClosestStationTime(targetMs);
     const rows = stationsRaw.data?.[timeKey] || [];
+
+    let reopened = false;
 
     for (const row of rows) {
         const st = stationsById.get(row[0]);
@@ -461,10 +608,38 @@ export function renderStationsFrame(sliderVal = Number(document.getElementById('
             });
         }
 
-        // Lazy: el DOM y el SVG solo se construyen al hacer clic en esa estación
-        marker.bindPopup(() => buildPopupElement(st, row, timeKey, varKey), { maxWidth: 310 });
+        const popupEl = () => buildPopupElement(st, row, timeKey, varKey);
+        marker.bindPopup(popupEl, { maxWidth: 325, autoPan: false });
+
+        marker.on('popupopen', (e) => {
+            activeStationId = st.id;
+            activePopupInstance = e.popup;
+            activeMarkerRef = marker;
+        });
+
         marker.addTo(stationsLayerGroup);
+
+        // Si había un popup abierto en esta estación, actualizarlo y mantenerlo abierto
+        if (activeStationId === st.id && !reopened) {
+            reopened = true;
+            activeMarkerRef = marker;
+            const content = buildPopupElement(st, row, timeKey, varKey);
+            if (activePopupInstance && map.hasLayer(activePopupInstance)) {
+                activePopupInstance.setLatLng([st.lat, st.lon]).setContent(content);
+            } else {
+                marker.openPopup();
+                activePopupInstance = marker.getPopup();
+            }
+        }
     }
 
     drawStationsColorbar(varKey, timeKey);
 }
+
+map.on('popupclose', (e) => {
+    if (activePopupInstance && e.popup === activePopupInstance) {
+        activeStationId = null;
+        activePopupInstance = null;
+        activeMarkerRef = null;
+    }
+});
