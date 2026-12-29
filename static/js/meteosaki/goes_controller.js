@@ -1,7 +1,14 @@
 // static/js/meteosaki/goes_controller.js
 import { state, GOES_PATHS, GOES_SETTINGS, GOES_CHANNELS_CFG } from './config.js';
 import { map, getRoadPopupHtml, hasRoadNear } from './mapa.js';
-import { openZarrMeta, loadGlmJson, getViewportSlice, recorteEnMemoria, prefetchFrames } from './goes_datos.js';
+import {
+    openZarrMeta,
+    loadGlmJson,
+    getViewportSlice,
+    recorteEnMemoria,
+    prefetchFrames,
+    clearGoesCache,
+} from './goes_datos.js';
 import { SatelliteRenderer } from './goes_render.js';
 import { createRiversLayer, loadRiversGeoJson, getAcColor } from './rios.js';
 
@@ -21,6 +28,35 @@ let basinsLayer = null;
 // ==========================================
 // 1. CAPAS LEAFLET (SATÉLITE Y RAYOS GLM)
 // ==========================================
+export async function reloadGoesSilently() {
+    clearGoesCache();
+    lastSaSlice = null;
+    lastPeruSlice = null;
+    try {
+        saZarr = await openZarrMeta(GOES_PATHS.ZARR_SA, "sa8km");
+        state.goesTimeKeys = saZarr.timeKeys;
+        try {
+            peruZarr = await openZarrMeta(GOES_PATHS.ZARR_PERU, "peru2km");
+        } catch (e) {
+            peruZarr = null;
+        }
+        glmData = await loadGlmJson(GOES_PATHS.GLM_JSON);
+        buildSyncedFrames();
+
+        if (state.goesVar !== 'none') {
+            const slider = document.getElementById('time-slider');
+            if (slider && state.syncedFrames.length > 0) {
+                slider.max = String(state.syncedFrames.length - 1);
+                const idx = Math.min(Number(slider.value), state.syncedFrames.length - 1);
+                slider.value = String(idx);
+                await renderGoesFrame(idx, false);
+            }
+        }
+    } catch (err) {
+        console.warn("Recarga silenciosa de GOES falló:", err);
+    }
+}
+
 function createGoesSatelliteLayer(renderer) {
     const GoesCanvasLayer = L.Layer.extend({
         onAdd(m) {

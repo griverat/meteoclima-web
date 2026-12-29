@@ -342,13 +342,14 @@
                 <div class="cb-gradient h-2 flex-1 rounded" style="background: linear-gradient(to right, #0000ff, #00ffff, #00ff00, #ffff00, #ff0000);"></div>
                 <span id="cb-max" class="whitespace-nowrap text-[10px] text-gray-300 shrink-0">100</span>
             </div>
-            <div id="stations-colorbar-wrap" class="hidden mt-1.5 bg-slate-900/85 border border-slate-700 rounded px-2.5 py-1.5 backdrop-blur-sm">
-                <div id="stations-cb-title" class="text-[10px] font-bold text-slate-200 mb-1">
+            <!-- Colorbar Estaciones -->
+            <div id="stations-colorbar-wrap" class="hidden min-w-0 flex-1 flex flex-col justify-center bg-slate-800/90 px-2.5 py-1 rounded border border-emerald-500/60">
+                <div id="stations-cb-title" class="text-[10px] font-bold text-emerald-300 leading-tight mb-0.5 truncate">
                     Estaciones: Precipitación (mm/h)
                 </div>
-                <div id="stations-cb-gradient" class="h-2.5 w-full rounded-sm"></div>
-                <div id="stations-cb-ticks" class="flex justify-between text-[9px] text-slate-300 mt-0.5 font-mono"></div>
-            </div>            
+                <div id="stations-cb-gradient" style="height:8px; width:100%; border-radius:3px;"></div>
+                <div id="stations-cb-ticks" class="flex justify-between text-[9px] text-slate-300 mt-0.5 font-mono leading-none"></div>
+            </div>          
             <!-- Colorbar GOES -->
             <div id="goes-colorbar-wrap" class="hidden min-w-0 flex-1 flex items-center gap-2 bg-slate-800/90 px-2.5 py-0.5 rounded border border-violet-500/60">
                 <span id="goes-cb-min" class="text-[10px] text-violet-200 shrink-0">-90°C</span>

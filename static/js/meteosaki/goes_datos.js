@@ -7,6 +7,11 @@ let zarr = null;
 const sliceCache = new Map();
 const inFlight = new Map();
 
+export function clearGoesCache() {
+  sliceCache.clear();
+  inFlight.clear();
+}
+
 async function decryptBuffer(buffer, key) {
   if (!key) return new Uint8Array(buffer);
   return new Uint8Array(await descifrar(buffer, key));

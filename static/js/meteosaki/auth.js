@@ -6,7 +6,8 @@ import {
     onAuthStateChanged,
     signOut
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { reloadGoesSilently } from "./goes_controller.js";
 
 import { state, auth, db, provider } from "./config.js";
 import { cargarMapaBase } from "./mapa.js";
@@ -21,6 +22,8 @@ const authErrorEl = document.getElementById('auth-error');
 
 const METEOCLIMA_LOGO = '../static/img/logo.svg';
 let sesionIniciada = false;
+let unsubscribeEstado = null;
+let ultimaLlaveGoesB64 = null;
 
 function mostrarError(msg) {
     if (!authErrorEl) return;
@@ -161,6 +164,40 @@ export function initAuth() {
                 actualizarTextosFecha(0);
                 cargarMapaBase(document.getElementById('config-basemap')?.value || 'satellite1');
                 await actualizarMapa();
+                ultimaLlaveGoesB64 = data.llave_goes || null;
+
+                // Escuchar rotación de llaves en tiempo real sin necesidad de F5
+                if (unsubscribeEstado) unsubscribeEstado();
+                unsubscribeEstado = onSnapshot(doc(db, "metadatos_modelo", "estado_actual"), async (snap) => {
+                    if (!snap.exists()) return;
+                    const d = snap.data();
+
+                    const [newEcmwf, newGfs, newAlertas, newReporte] = await Promise.all([
+                        importAesKey(d.llave_aes_ecmwf || d.llave_aes),
+                        importAesKey(d.llave_aes_gfs),
+                        importAesKey(d.llave_alertas),
+                        importAesKey(d.llave_reporte),
+                    ]);
+
+                    if (newEcmwf) {
+                        state.keys.ecmwf = newEcmwf;
+                        state.keys.model = newEcmwf;
+                        state.cryptoKey = newEcmwf;
+                    }
+                    if (newGfs)     state.keys.gfs = newGfs;
+                    if (newAlertas) state.keys.alertas = newAlertas;
+                    if (newReporte) state.keys.reporte = newReporte;
+
+                    if (d.fecha_disponible_ecmwf) state.fechas.ecmwf = d.fecha_disponible_ecmwf;
+                    if (d.fecha_disponible_gfs)   state.fechas.gfs = d.fecha_disponible_gfs;
+
+                    if (d.llave_goes && d.llave_goes !== ultimaLlaveGoesB64) {
+                        ultimaLlaveGoesB64 = d.llave_goes;
+                        state.keys.goes = await importAesKey(d.llave_goes);
+                        console.log("🔑 Nueva llave GOES recibida — recargando capa en segundo plano...");
+                        await reloadGoesSilently();
+                    }
+                });
 
             } catch (error) {
                 console.error("Error validando metadatos Auth:", error);
@@ -174,6 +211,11 @@ export function initAuth() {
             document.getElementById('user-profile')?.classList.add('hidden');
             document.getElementById('btn-cronograma')?.classList.add('hidden');
             sesionIniciada = false;
+            if (unsubscribeEstado) {
+              unsubscribeEstado();
+              unsubscribeEstado = null;
+            }
+            ultimaLlaveGoesB64 = null;
         }
     });
 
