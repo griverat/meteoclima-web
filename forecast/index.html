@@ -349,7 +349,7 @@
                 </div>
                 <div id="stations-cb-gradient" style="height:8px; width:100%; border-radius:3px;"></div>
                 <div id="stations-cb-ticks" class="flex justify-between text-[9px] text-slate-300 mt-0.5 font-mono leading-none"></div>
-            </div>          
+            </div>
             <!-- Colorbar GOES -->
             <div id="goes-colorbar-wrap" class="hidden min-w-0 flex-1 flex items-center gap-2 bg-slate-800/90 px-2.5 py-0.5 rounded border border-violet-500/60">
                 <span id="goes-cb-min" class="text-[10px] text-violet-200 shrink-0">-90°C</span>
@@ -444,6 +444,57 @@
                   </label>
                   <input type="range" id="config-wind-speed-modal" min="0.005" max="0.05" step="0.005" value="0.015" class="w-full accent-emerald-500">
               </div>
+              <!-- Estilo de Estaciones Meteorológicas -->
+                            <div class="bg-slate-900/70 border border-slate-700 rounded-lg p-3 space-y-2.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-emerald-300 text-xs">📡 Estilo de Estaciones</span>
+                                    <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                                        <input type="checkbox" id="cfg-station-proportional" class="accent-emerald-500">
+                                        Tamaño proporcional al valor
+                                    </label>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-2 text-xs">
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-0.5">Colormap estaciones</label>
+                                        <select id="cfg-station-colormap" autocomplete="off" class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-xs outline-none">
+                                            <option value="default" selected>Por defecto (variable)</option>
+                                            <option value="viridis">Viridis</option>
+                                            <option value="plasma">Plasma</option>
+                                            <option value="turbo">Turbo / Jet</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-0.5 flex justify-between">
+                                            <span>Radio base (zoom)</span>
+                                            <span id="lbl-station-radius">6.0</span>
+                                        </label>
+                                        <input type="range" id="cfg-station-radius" min="3" max="14" step="0.5" value="6" class="w-full accent-emerald-500">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-2 text-xs">
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-0.5">Filtro vmin (opcional)</label>
+                                        <input type="number" id="cfg-station-vmin" step="any" placeholder="Sin mín." class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-xs outline-none">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-0.5">Filtro vmax (opcional)</label>
+                                        <input type="number" id="cfg-station-vmax" step="any" placeholder="Sin máx." class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-xs outline-none">
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-between text-[11px] text-slate-300 pt-0.5">
+                                    <label class="flex items-center gap-1.5 cursor-pointer">
+                                        <input type="checkbox" id="cfg-station-zoom-scale" checked class="accent-emerald-500">
+                                        Escalado dinámico con zoom
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer">
+                                        <input type="checkbox" id="cfg-station-show-zeros" class="accent-emerald-500">
+                                        Mostrar 0 / calma
+                                    </label>
+                                </div>
+                            </div>              
           </div>
       </div>
   </div>

@@ -552,6 +552,21 @@ export function setStationsVariable(varKey) {
     }
 }
 
+function computeRadius(val, cfg) {
+    const zoomFactor = stationStyle.zoomScale
+        ? Math.max(0.55, Math.min(1.8, Math.pow(1.12, map.getZoom() - 6)))
+        : 1.0;
+
+    if (!stationStyle.proportional) {
+        return stationStyle.baseRadius * zoomFactor;
+    }
+    const min = stationStyle.vmin !== null ? stationStyle.vmin : cfg.min;
+    const max = stationStyle.vmax !== null ? stationStyle.vmax : cfg.max;
+    const span = Math.max(1e-6, max - min);
+    const norm = Math.max(0, Math.min(1, (val - min) / span));
+    return (stationStyle.baseRadius * 0.65 + norm * stationStyle.baseRadius * 1.4) * zoomFactor;
+}
+
 export function renderStationsFrame(sliderVal = Number(document.getElementById('time-slider')?.value ?? 0)) {
     if (!state.showStations || !stationsRaw) return;
 
@@ -563,8 +578,14 @@ export function renderStationsFrame(sliderVal = Number(document.getElementById('
     const varKey = state.stationVar || 'pp';
     const cfg = STATION_VARS[varKey];
     const targetMs = getTargetUtcMs(sliderVal);
-    const timeKey = findClosestStationTime(targetMs);
-    const rows = stationsRaw.data?.[timeKey] || [];
+    const timeKey = findExactHourStationKey(targetMs);
+    const rows = timeKey ? (stationsRaw.data?.[timeKey] || []) : [];
+
+    // Si no hay datos de estaciones para esta hora, solo se muestra el satélite
+    if (!rows.length) {
+        drawStationsColorbar(varKey, '');
+        return;
+    }
 
     let reopened = false;
 
@@ -578,11 +599,14 @@ export function renderStationsFrame(sliderVal = Number(document.getElementById('
             const wspd = row[4];
             const wdir = row[5];
             if (wspd === null || isNaN(wspd) || wdir === null || isNaN(wdir)) continue;
+            if (!stationStyle.showZeros && wspd <= 0) continue;
+            if (stationStyle.vmin !== null && wspd < stationStyle.vmin) continue;
+            if (stationStyle.vmax !== null && wspd > stationStyle.vmax) continue;
 
             if (wspd < 0.2) {
                 marker = L.circleMarker([st.lat, st.lon], {
                     pane: 'stationsPane',
-                    radius: 3.5,
+                    radius: Math.max(2.5, computeRadius(wspd, cfg) * 0.6),
                     fillColor: '#94a3b8',
                     color: '#0f172a',
                     weight: 1,
@@ -597,10 +621,13 @@ export function renderStationsFrame(sliderVal = Number(document.getElementById('
         } else {
             const val = row[cfg.idx];
             if (val === null || isNaN(val)) continue;
+            if (varKey === 'pp' && !stationStyle.showZeros && val <= 0) continue;
+            if (stationStyle.vmin !== null && val < stationStyle.vmin) continue;
+            if (stationStyle.vmax !== null && val > stationStyle.vmax) continue;
 
             marker = L.circleMarker([st.lat, st.lon], {
                 pane: 'stationsPane',
-                radius: cfg.radiusFn(val),
+                radius: computeRadius(val, cfg),
                 fillColor: cfg.colorFn(val),
                 color: '#0f172a',
                 weight: val > 0 && varKey === 'pp' ? 1.2 : 0.8,
@@ -619,7 +646,6 @@ export function renderStationsFrame(sliderVal = Number(document.getElementById('
 
         marker.addTo(stationsLayerGroup);
 
-        // Si había un popup abierto en esta estación, actualizarlo y mantenerlo abierto
         if (activeStationId === st.id && !reopened) {
             reopened = true;
             activeMarkerRef = marker;
@@ -643,3 +669,52 @@ map.on('popupclose', (e) => {
         activeMarkerRef = null;
     }
 });
+
+const stationStyle = {
+    proportional: false,
+    colormap: 'default',
+    baseRadius: 6,
+    zoomScale: true,
+    showZeros: false,
+    vmin: null,
+    vmax: null,
+    maxDelayMs: 90 * 60 * 1000, // Si el JSON va atrasado >90 min, no intersecta; solo se ve GOES
+};
+
+export function setStationsStyle(patch = {}) {
+    Object.assign(stationStyle, patch);
+    if (state.showStations && stationsRaw) {
+        const sliderVal = Number(document.getElementById('time-slider')?.value ?? 0);
+        renderStationsFrame(sliderVal);
+    }
+}
+
+map.on('zoomend', () => {
+    if (state.showStations && stationsRaw && stationStyle.zoomScale) {
+        const sliderVal = Number(document.getElementById('time-slider')?.value ?? 0);
+        renderStationsFrame(sliderVal);
+    }
+});
+
+
+function toHourKeyUtc(targetMs) {
+    if (targetMs === null || isNaN(targetMs)) return null;
+    const hourMs = Math.floor(targetMs / 3600000) * 3600000;
+    return new Date(hourMs).toISOString().slice(0, 19); // "YYYY-MM-DDTHH:00:00"
+}
+
+function findExactHourStationKey(targetMs) {
+    const data = stationsRaw?.data;
+    if (!data) return null;
+
+    const hourKey = toHourKeyUtc(targetMs);
+    if (!hourKey) return null;
+
+    if (Object.prototype.hasOwnProperty.call(data, hourKey)) {
+        return hourKey;
+    }
+
+    // Fallback por si el JSON trae claves con "Z" o sin ceros distintos
+    const prefix = hourKey.slice(0, 13); // "YYYY-MM-DDTHH"
+    return Object.keys(data).find((k) => k.startsWith(prefix)) || null;
+}

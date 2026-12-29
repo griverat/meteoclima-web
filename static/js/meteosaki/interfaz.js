@@ -2,7 +2,7 @@ import {
     state, escalas, latInicio, latFin, lonInicio, lonFin,
     dx, dy, width, height, limitesData
 } from './config.js';
-import { setStationsVisible, setStationsVariable } from './estaciones.js';
+import { setStationsVisible, setStationsVariable, setStationsStyle } from './estaciones.js';
 import {
     map, cargarMapaBase, applyLayerStyles,
     setBordersVisible, setBordersColor,
@@ -332,6 +332,45 @@ export function initUI() {
             ultimoPedido = sliderTiempo.value;
             actualizarMapa(false).finally(() => { ultimoPedido = null; });
         };
+        const syncStationStyleUI = () => {
+          const proportional = Boolean(document.getElementById('cfg-station-proportional')?.checked);
+          const colormap = document.getElementById('cfg-station-colormap')?.value || 'default';
+          const baseRadius = parseFloat(document.getElementById('cfg-station-radius')?.value ?? '6');
+          const zoomScale = Boolean(document.getElementById('cfg-station-zoom-scale')?.checked ?? true);
+          const showZeros = Boolean(document.getElementById('cfg-station-show-zeros')?.checked);
+
+          const rawMin = document.getElementById('cfg-station-vmin')?.value;
+          const rawMax = document.getElementById('cfg-station-vmax')?.value;
+          const vmin = rawMin === '' || rawMin === undefined ? null : Number(rawMin);
+          const vmax = rawMax === '' || rawMax === undefined ? null : Number(rawMax);
+
+          const lblRad = document.getElementById('lbl-station-radius');
+          if (lblRad) lblRad.innerText = baseRadius.toFixed(1);
+
+          setStationsStyle({
+              proportional,
+              colormap,
+              baseRadius: Number.isFinite(baseRadius) ? baseRadius : 6,
+              zoomScale,
+              showZeros,
+              vmin: Number.isFinite(vmin) ? vmin : null,
+              vmax: Number.isFinite(vmax) ? vmax : null,
+          });
+      };
+
+      for (const id of [
+          'cfg-station-proportional',
+          'cfg-station-colormap',
+          'cfg-station-radius',
+          'cfg-station-zoom-scale',
+          'cfg-station-show-zeros',
+          'cfg-station-vmin',
+          'cfg-station-vmax',
+      ]) {
+          const el = document.getElementById(id);
+          el?.addEventListener(el.type === 'number' ? 'change' : 'input', syncStationStyleUI);
+          el?.addEventListener('change', syncStationStyleUI);
+      }        
         sliderTiempo.addEventListener('input', (e) => {
             detenerReproduccion();
             actualizarTextosFecha(e.target.value);
