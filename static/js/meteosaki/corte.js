@@ -41,7 +41,14 @@ for (let k = 380; k <= 600; k += 20) NIVELES_THETA.push(k);
 const ISO_THETA = { campo: 'theta', niveles: NIVELES_THETA, color: LINEA, ancho: 1, texto: 'θ (K)' };
 const ISO_ASCENSO = { campo: 'w', niveles: NIVELES_OMEGA.map((v) => -v), color: ACENTO, ancho: 1.5, texto: 'Ascenso ω (Pa/s)' };
 
+// El primero es el que se abre por defecto
 const TIPOS = {
+    plano: {
+        nombre: 'Viento en el plano y ω', capas: ['u', 'v', 'w'], viento: 'estelas',
+        relleno: { campo: 'ut', titulo: 'Viento en el plano (m/s): + hacia B, − hacia A', ...divergente([5, 10, 20, 30, 45]) },
+        lineas: [ISO_ASCENSO],
+        lectura: ['ut', 'w'],
+    },
     hr: {
         nombre: 'Humedad relativa y ω', capas: ['r', 'w', 'u', 'v'], viento: 'barbas',
         relleno: {
@@ -69,12 +76,6 @@ const TIPOS = {
         lineas: [ISO_THETA],
         lectura: ['un', 'theta', 't'],
     },
-    plano: {
-        nombre: 'Viento en el plano y ω', capas: ['u', 'v', 'w'], viento: 'estelas',
-        relleno: { campo: 'ut', titulo: 'Viento en el plano (m/s): + hacia B, − hacia A', ...divergente([5, 10, 20, 30, 45]) },
-        lineas: [ISO_ASCENSO],
-        lectura: ['ut', 'w'],
-    },
 };
 
 const LECTURAS = {
@@ -85,7 +86,7 @@ const LECTURAS = {
 // ==========================================
 // 2. ESTADO
 // ==========================================
-let tipo = 'hr';
+let tipo = Object.keys(TIPOS)[0];
 let modoViento = {};          // tipo -> 'barbas' | 'estelas' | 'nada', si se cambió el que trae
 let opacidad = 1;
 let velocidad = 1;
@@ -172,10 +173,10 @@ const METROS_GRADO = RAD * RADIO_TIERRA;
 const deGrilla = (arr) => (x, y) => arr[y * width + x];
 
 // Valores de una variable y nivel sobre la línea (y sus vecinos, para las derivadas)
-function sobreLaLinea(celda, l, k, salida, factor = 1) {
+function sobreLaLinea(celda, l, k, salida) {
     salida.forEach((s, m) => {
         const [ny, nx] = VECINOS[m];
-        for (let i = 0; i < l.n; i++) s[k * l.n + i] = interpolar(celda, l.lats[i] + ny, l.lons[i] + nx) * factor;
+        for (let i = 0; i < l.n; i++) s[k * l.n + i] = interpolar(celda, l.lats[i] + ny, l.lons[i] + nx);
     });
 }
 const vacias = (capa, l) => VECINOS.slice(0, capa === 'w' ? 1 : VECINOS.length).map(() => new Float32Array(NZ * l.n).fill(NaN));
@@ -194,7 +195,7 @@ async function muestrearTeselas(t, prioridad) {
         const celda = await leerTeselas(m, t, l.teselas, prioridad);
         for (const capa of m.variables) {
             const salida = vacias(capa, l);
-            NIVELES.forEach((p, k) => sobreLaLinea(celda(capa, p), l, k, salida, capa === 'q' ? 1000 : 1)); // q: kg/kg a g/kg
+            NIVELES.forEach((p, k) => sobreLaLinea(celda(capa, p), l, k, salida)); // q ya se publica en g/kg
             destino.set(`${capa}_${t}`, salida);
         }
         return true;

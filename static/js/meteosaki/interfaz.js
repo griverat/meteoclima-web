@@ -333,6 +333,7 @@ export function initUI() {
             actualizarMapa(false).finally(() => { ultimoPedido = null; });
         };
         const syncStationStyleUI = () => {
+          const valores = Boolean(document.getElementById('cfg-station-valores')?.checked ?? true);
           const proportional = Boolean(document.getElementById('cfg-station-proportional')?.checked);
           const colormap = document.getElementById('cfg-station-colormap')?.value || 'default';
           const baseRadius = parseFloat(document.getElementById('cfg-station-radius')?.value ?? '6');
@@ -348,6 +349,7 @@ export function initUI() {
           if (lblRad) lblRad.innerText = baseRadius.toFixed(1);
 
           setStationsStyle({
+              valores,
               proportional,
               colormap,
               baseRadius: Number.isFinite(baseRadius) ? baseRadius : 6,
@@ -359,6 +361,7 @@ export function initUI() {
       };
 
       for (const id of [
+          'cfg-station-valores',
           'cfg-station-proportional',
           'cfg-station-colormap',
           'cfg-station-radius',
@@ -659,6 +662,18 @@ export function initUI() {
             : 'px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500';
         btnRivers.classList.add('animate-pulse');
         await setRiversVisible(next).finally(() => btnRivers.classList.remove('animate-pulse'));
+    });
+
+    // Botón Carreteras Críticas (100% independiente)
+    const btnRoads = document.getElementById('btn-roads-toggle');
+    btnRoads?.addEventListener('click', async () => {
+        const next = !state.showRoads;
+        btnRoads.innerText = next ? '🛣️ Vías: ON' : '🛣️ Vías: OFF';
+        btnRoads.className = next
+            ? 'px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-white rounded transition font-bold border border-amber-400'
+            : 'px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500';
+        btnRoads.classList.add('animate-pulse');
+        await setRoadsVisible(next).finally(() => btnRoads.classList.remove('animate-pulse'));
     });
 
     // Botón Estaciones Automáticas (100% independiente)

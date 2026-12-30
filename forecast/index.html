@@ -41,6 +41,7 @@
     <link rel="modulepreload" href="../static/js/meteosaki/alertas.js">
     <link rel="modulepreload" href="../static/js/meteosaki/corte.js">
     <link rel="modulepreload" href="../static/js/meteosaki/teselas.js">
+    <link rel="modulepreload" href="../static/js/meteosaki/estaciones.js">
 </head>
 <body>
 
@@ -214,7 +215,7 @@
                 </div>
                 <label class="flex items-center gap-1.5">Viento
                     <select id="corte-viento" autocomplete="off" class="appearance-none bg-slate-800 border border-slate-600 rounded px-1.5 py-1 text-white outline-none">
-                        <option value="barbas">Barbas</option><option value="estelas">Estelas</option><option value="nada">Ocultar</option>
+                        <option value="barbas">Barbas</option><option value="estelas">Animado</option><option value="nada">Ocultar</option>
                     </select>
                 </label>
                 <label id="corte-velocidad-grupo" class="flex items-center gap-1.5">Velocidad
@@ -484,6 +485,10 @@
                                     </div>
                                 </div>
 
+                                <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                                    <input type="checkbox" id="cfg-station-valores" checked class="accent-emerald-500">
+                                    Mostrar el valor (sin marcar: solo puntos)
+                                </label>
                                 <div class="flex items-center justify-between text-[11px] text-slate-300 pt-0.5">
                                     <label class="flex items-center gap-1.5 cursor-pointer">
                                         <input type="checkbox" id="cfg-station-zoom-scale" checked class="accent-emerald-500">

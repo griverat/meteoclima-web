@@ -86,6 +86,18 @@ body, html {
     color: #f1f5f9 !important;
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55) !important;
 }
+/* La ficha de estación trae su propio margen; los demás globos (vías, ríos) necesitan uno */
 .leaflet-popup-content {
+    margin: 10px 14px !important;
+}
+.popup-estacion .leaflet-popup-content {
     margin: 0 !important;
+}
+.popup-estacion .leaflet-popup-content-wrapper {
+    padding: 0;
+    border: 1px solid #475569;
+    overflow: hidden;
+}
+.leaflet-popup-close-button {
+    color: #cbd5e1 !important;
 }

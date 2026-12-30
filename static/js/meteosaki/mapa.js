@@ -29,7 +29,8 @@ export const LAYER_PANES = {
 
 Object.entries(LAYER_PANES).forEach(([key, paneName]) => {
     map.createPane(paneName);
-    map.getPane(paneName).style.pointerEvents = (key === 'roads' || key === 'stations') ? 'auto' : 'none';
+    // Permitir clics en roadsPane para ver el popup del tramo
+    map.getPane(paneName).style.pointerEvents = (key === 'roads') ? 'auto' : 'none';
 });
 
 export function applyLayerStyles() {
