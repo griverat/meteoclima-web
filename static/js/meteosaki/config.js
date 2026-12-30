@@ -153,7 +153,7 @@ export const state = {
     stationVar: 'pp',          // 'pp' | 't2m' | 'rh' | 'wind'
 
     // Gestor de capas (de arriba hacia abajo)
-    layerOrder: ['labels', 'borders', 'states', 'stations', 'glm', 'roads', 'rivers', 'wind', 'goes', 'model'],
+    layerOrder: ['labels', 'stations', 'borders', 'states', 'glm', 'roads', 'rivers', 'wind', 'goes', 'model'],
     layerOpacity: {
         labels: 1.0,
         borders: 1.0,

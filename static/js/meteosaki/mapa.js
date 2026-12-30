@@ -21,9 +21,9 @@ export const LAYER_PANES = {
     rivers:   'riversPane',
     roads:    'roadsPane',
     glm:      'glmPane',
-    stations: 'stationsPane',
     states:   'statesPane',
     borders:  'bordersPane',
+    stations: 'stationsPane',    
     labels:   'labelsPane',
 };
 
